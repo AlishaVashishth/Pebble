@@ -22,7 +22,8 @@ import {
   getStoredLanguage,
   setStoredLanguage,
 } from '../components/Home/LanguageChips.tsx';
-import { getVideoJobStatus } from '../lib/video.ts';
+import { getVideoJobStatus, createVideoJob } from '../lib/video.ts';
+import { isVideoFollowup, findPreviousLessonContext } from '../lib/videoFollowup.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -468,6 +469,129 @@ export function useChat() {
       };
 
       persistUserMsg();
+
+      // Contextual video-generation follow-up: never route through /ask or DSA
+      // detection. Reuse the persisted lesson/video_request from history.
+      if (isVideoFollowup(trimmed)) {
+        setIsStreaming(true);
+        const ctx = findPreviousLessonContext(currentSession.messages);
+
+        const resolveConvId = async () => {
+          let convId = effectiveSessionId;
+          if (createdPromise) {
+            const res = await createdPromise;
+            if (res) convId = res;
+          }
+          return convId;
+        };
+
+        const finishAssistant = async (content: string, meta: Record<string, any>) => {
+          const convId = await resolveConvId();
+          setSessions((prev) =>
+            prev.map((s) =>
+              s.id === convId || s.id === currentSession.id
+                ? {
+                    ...s,
+                    messages: s.messages.map((m) =>
+                      m.id === localAssistantMsgId ? { ...m, content, meta } : m
+                    ),
+                    updatedAt: Date.now(),
+                  }
+                : s
+            )
+          );
+          if (UUID_REGEX.test(convId) && getToken()) {
+            try {
+              await createConversationMessage(convId, {
+                role: 'assistant',
+                content,
+                meta,
+              });
+            } catch (err) {
+              console.warn('Failed to persist assistant message to API', err);
+            }
+          }
+        };
+
+        try {
+          if (!ctx) {
+            await finishAssistant(
+              'Which topic would you like a video about? Please ask me to explain a topic first (for example, "Explain Linked List").',
+              { userPrompt: trimmed, language: preferredLang }
+            );
+            return;
+          }
+
+          if (!ctx.videoRequest) {
+            await finishAssistant(
+              "I couldn't generate a video for this lesson because no video request is available. Please regenerate the lesson.",
+              {
+                userPrompt: trimmed,
+                language: preferredLang,
+                lesson: ctx.lesson,
+              }
+            );
+            return;
+          }
+
+          // Reuse an already-created job if one exists for this lesson.
+          if (ctx.videoJobId) {
+            const meta = {
+              can_generate: true,
+              video_confirmation_required: false,
+              lesson: ctx.lesson,
+              video_request: ctx.videoRequest,
+              userPrompt: trimmed,
+              language: preferredLang,
+              video_job_id: ctx.videoJobId,
+              video_url: ctx.videoUrl || null,
+              video_status: ctx.videoUrl ? 'completed' : 'processing',
+            };
+            await finishAssistant(
+              `Generating an animated video explaining ${ctx.topic}.`,
+              meta
+            );
+            const convId = await resolveConvId();
+            if (ctx.videoJobId && !ctx.videoUrl) {
+              registerVideoJobPolling(ctx.videoJobId, convId, localAssistantMsgId);
+            }
+            return;
+          }
+
+          const job = await createVideoJob(ctx.videoRequest);
+          const meta = {
+            can_generate: true,
+            video_confirmation_required: false,
+            lesson: ctx.lesson,
+            video_request: ctx.videoRequest,
+            userPrompt: trimmed,
+            language: preferredLang,
+            video_job_id: job.id,
+            video_url: job.video_url || null,
+            video_status:
+              job.status === 'completed'
+                ? 'completed'
+                : job.status === 'queued'
+                ? 'queued'
+                : 'processing',
+          };
+          await finishAssistant(`Generating an animated video explaining ${ctx.topic}.`, meta);
+          const convId = await resolveConvId();
+          if (job.status !== 'completed' && !job.video_url) {
+            registerVideoJobPolling(job.id, convId, localAssistantMsgId);
+          }
+        } catch (err) {
+          await finishAssistant(
+            `Warning: ${err instanceof Error ? err.message : 'Something went wrong'}`,
+            { userPrompt: trimmed, language: preferredLang, lesson: ctx?.lesson }
+          );
+        } finally {
+          if (abortControllerRef.current === null || true) {
+            setIsStreaming(false);
+          }
+        }
+        return;
+      }
 
       const controller = new AbortController();
       abortControllerRef.current = controller;

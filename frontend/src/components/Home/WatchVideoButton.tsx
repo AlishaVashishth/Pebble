@@ -15,6 +15,8 @@ interface WatchVideoButtonProps {
   initialVideoUrl?: string | null;
   initialJobId?: string | null;
   initialStatus?: string | null;
+  /** Start the job as soon as the control mounts (used after the learner confirms). */
+  autoStart?: boolean;
   onMetaUpdate?: (metaUpdates: { video_job_id?: string; video_url?: string; video_status?: string; video_error?: string }) => void;
 }
 
@@ -25,6 +27,7 @@ export const WatchVideoButton: React.FC<WatchVideoButtonProps> = ({
   initialVideoUrl,
   initialJobId,
   initialStatus,
+  autoStart = false,
   onMetaUpdate,
 }) => {
   const computeInitialStatus = (): JobState => {
@@ -243,6 +246,16 @@ export const WatchVideoButton: React.FC<WatchVideoButtonProps> = ({
       setErrorMessage(getFriendlyErrorMessage(err));
     }
   };
+
+  // Opt-in confirmation mounts this control; submit once and never on a reload of
+  // an existing job. The backend cache/active-job rules dedupe any repeat anyway.
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return;
+    if (initialVideoUrl || initialJobId || initialStatus) return;
+    autoStartedRef.current = true;
+    handleStartGeneration();
+  }, [autoStart, initialVideoUrl, initialJobId, initialStatus]);
 
   // 1. Completed State: Render Inline HTML5 Video
   if (status === 'completed' && videoUrl) {

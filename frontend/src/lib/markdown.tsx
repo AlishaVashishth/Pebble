@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { TOKEN_COLORS, tokenize } from './syntax.ts';
 
 interface MarkdownProps {
   content: string;
@@ -103,10 +104,18 @@ export const MarkdownRenderer: React.FC<MarkdownProps> = ({ content }) => {
 interface CodeBlockProps {
   language: string;
   code: string;
+  /** Enable dependency-free syntax highlighting (used by lesson code examples). */
+  highlight?: boolean;
 }
 
-export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code }) => {
+export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code, highlight = false }) => {
   const [copied, setCopied] = useState(false);
+
+  const tokens = useMemo(() => {
+    if (!highlight) return null;
+    const lang = typeof language === 'string' ? language : 'code';
+    return tokenize(code.trim(), lang);
+  }, [highlight, code, language]);
 
   const handleCopy = () => {
     try {
@@ -164,7 +173,25 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ language, code }) => {
       {/* Code Body */}
       <div className="p-4 overflow-x-auto text-[13px] font-mono leading-relaxed selection:bg-[#6C5CFF]/20">
         <pre style={{ color: '#1B1B1F' }}>
-          <code style={{ color: '#1B1B1F' }}>{code.trim()}</code>
+          <code style={{ color: '#1B1B1F' }}>
+            {tokens
+              ? tokens.map((token, idx) =>
+                  token.kind === 'plain' ? (
+                    <span key={idx}>{token.text}</span>
+                  ) : (
+                    <span
+                      key={idx}
+                      style={{
+                        color: TOKEN_COLORS[token.kind],
+                        fontStyle: token.kind === 'comment' ? 'italic' : undefined,
+                      }}
+                    >
+                      {token.text}
+                    </span>
+                  )
+                )
+              : code.trim()}
+          </code>
         </pre>
       </div>
     </div>

@@ -5,6 +5,9 @@ import { getSavedSession } from '../../lib/auth.ts';
 import { ChevronRight, Play, CheckCircle2 } from 'lucide-react';
 import { WatchVideoButton } from './WatchVideoButton.tsx';
 import { SolutionCodeCard } from './SolutionCodeCard.tsx';
+import { LessonCard, LessonErrorCard } from './LessonCard.tsx';
+import { VideoConsent } from './VideoConsent.tsx';
+import { Lesson } from '../../lib/lesson.ts';
 
 const FENCED_CODE_REGEX = /```[^\n`]*\r?\n[\s\S]*?```/;
 
@@ -39,6 +42,9 @@ export const Message: React.FC<MessageProps> = ({ message, isStreaming = false, 
   }
 
   // Assistant message
+  // A generated lesson is teaching content: it is rendered section by section, never
+  // as a LeetCode SolutionCodeCard.
+  const hasLesson = Boolean(message.meta?.lesson);
   const hasSolutionCard = Boolean(
     message.meta?.problem?.id && message.meta?.solution?.code
   );
@@ -74,7 +80,9 @@ export const Message: React.FC<MessageProps> = ({ message, isStreaming = false, 
       {/* Assistant Content Box */}
       <div className="flex-1 max-w-[92%] sm:max-w-[85%] flex flex-col gap-3">
             <div className="relative">
-              {hasSolutionCard ? (
+              {hasLesson ? (
+                <LessonCard lesson={message.meta.lesson as Lesson} />
+              ) : hasSolutionCard ? (
                 hasFencedCode ? (
                   <>
                     {beforeCode ? <MarkdownRenderer content={beforeCode} /> : null}
@@ -102,6 +110,10 @@ export const Message: React.FC<MessageProps> = ({ message, isStreaming = false, 
               )}
             </div>
 
+        {message.meta?.lesson_status === 'failed' && !hasLesson && (
+          <LessonErrorCard message={message.meta?.lesson_error} />
+        )}
+
         {/* Visual Step Walkthrough Box */}
         {message.visualSteps && message.visualSteps.length > 0 && (
           <VisualStepsCard steps={message.visualSteps} />
@@ -110,13 +122,28 @@ export const Message: React.FC<MessageProps> = ({ message, isStreaming = false, 
         {/* Video Solution when video-capable */}
         {message.meta?.can_generate && message.meta?.video_request && (
           <div className="flex flex-col gap-1 mt-1">
-            <WatchVideoButton
-              videoRequest={message.meta.video_request}
-              initialVideoUrl={message.meta.video_url}
-              initialJobId={message.meta.video_job_id}
-              initialStatus={message.meta.video_status}
-              onMetaUpdate={(updates) => onUpdateMeta?.(message.id, updates)}
-            />
+            {message.meta.video_declined && !message.meta.video_job_id ? (
+              <p className="text-[12px] text-[#8A8A90]">Continuing with text. No video was generated.</p>
+            ) : message.meta.video_confirmation_required &&
+              !message.meta.video_started &&
+              !message.meta.video_job_id &&
+              !message.meta.video_url ? (
+              // Generated lessons ask first; the job is created only on "Yes".
+              <VideoConsent
+                topic={message.meta.lesson?.topic || 'this topic'}
+                prompt={message.meta.video_prompt}
+                videoRequest={message.meta.video_request}
+                onMetaUpdate={(updates) => onUpdateMeta?.(message.id, updates)}
+              />
+            ) : (
+              <WatchVideoButton
+                videoRequest={message.meta.video_request}
+                initialVideoUrl={message.meta.video_url}
+                initialJobId={message.meta.video_job_id}
+                initialStatus={message.meta.video_status}
+                onMetaUpdate={(updates) => onUpdateMeta?.(message.id, updates)}
+              />
+            )}
           </div>
         )}
       </div>

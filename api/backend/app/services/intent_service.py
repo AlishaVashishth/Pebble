@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 INTENT_SYSTEM_PROMPT = """You are an intent classifier for Pebble, an AI tutor specializing in Data Structures and Algorithms (DSA).
 Analyze the user's input enclosed in <user_data> tags and categorize it into exactly one of these intents:
-1. "user_code": The user provided or pasted code (Python, Java, C++, JS, etc.), an implementation, or a code snippet involving data structures, algorithms, or programming syntax (e.g. string slicing [::-1], loops, arrays, sorting, recursion). If the message looks like code or an implementation, route to "user_code" by default. Only classify as off_topic if it is clearly non-programming text.
+1. "user_code": The user provided or pasted code (Python, Java, C++, JS, etc.), an implementation, or a code snippet involving data structures, algorithms, or programming syntax (e.g. string slicing [::-1], loops, arrays, sorting, recursion). If the message looks like code or an implementation, route to "user_code" by default. Only classify as "out_of_scope" if it is clearly non-programming text.
 2. "repo_question": The user is asking about a specific problem from LeetCode or a known problem repository (e.g., "Two Sum", "leetcode 56", "problem 42", "merge k sorted lists").
 3. "described_problem": The user is describing an algorithmic problem or coding challenge to solve (e.g., "merge two sorted arrays", "find maximum subarray sum", "detect cycle in a linked list").
 4. "topic_request": The user is asking to explain or learn a general algorithm, data structure, or topic (e.g., "explain binary search trees", "how does a hash table work", "dijkstra", "dynamic programming").
@@ -53,22 +53,46 @@ For "programming_language":
 - Set it if the code language is recognizable or explicitly specified; otherwise null.
 """
 
-ALLOWED_INTENTS = {
-    "user_code",
-    "user code",
-    "repo_question",
-    "repo question",
-    "described_problem",
-    "described problem",
-    "topic_request",
-    "topic request",
-    "out_of_scope",
-    "out of scope",
-    "dsa_problem",
-    "algorithm_concept",
-    "chitchat",
-    "off_topic",
+#: The single supported intent vocabulary. This is exactly what the classifier prompt
+#: asks for and exactly what AskService routes on.
+CANONICAL_INTENTS = frozenset(
+    {
+        "user_code",
+        "repo_question",
+        "described_problem",
+        "topic_request",
+        "chitchat",
+        "out_of_scope",
+    }
+)
+
+#: Older or looser names that a provider (or a stored fixture) may still emit. They are
+#: mapped here, once, instead of being special-cased at every call site.
+LEGACY_INTENT_ALIASES = {
+    "user code": "user_code",
+    "repo question": "repo_question",
+    "described problem": "described_problem",
+    "topic request": "topic_request",
+    "out of scope": "out_of_scope",
+    "off_topic": "out_of_scope",
+    "dsa_problem": "repo_question",
+    "algorithm_concept": "topic_request",
 }
+
+#: Every intent string the schema accepts: the canonical set plus the legacy aliases.
+ALLOWED_INTENTS = CANONICAL_INTENTS | frozenset(LEGACY_INTENT_ALIASES)
+
+
+def canonicalize_intent(intent: str) -> str:
+    """Map an intent name onto the canonical vocabulary.
+
+    Unknown values are passed through unchanged so callers can detect them instead of
+    silently treating them as a valid intent.
+    """
+    slug = str(intent).lower().strip()
+    if slug in CANONICAL_INTENTS:
+        return slug
+    return LEGACY_INTENT_ALIASES.get(slug, slug)
 
 
 class IntentClassification(BaseModel):
@@ -91,19 +115,8 @@ class IntentClassification(BaseModel):
 
     @property
     def canonical_intent(self) -> str:
-        """Map intent to the 5 canonical user-facing intents."""
-        s = self.intent.lower().strip()
-        if s in ("user_code", "user code"):
-            return "user_code"
-        if s in ("repo_question", "repo question", "dsa_problem"):
-            return "repo question"
-        if s in ("described_problem", "described problem"):
-            return "described problem"
-        if s in ("topic_request", "topic request", "algorithm_concept"):
-            return "topic request"
-        if s in ("out_of_scope", "out of scope", "off_topic", "chitchat"):
-            return "out_of_scope"
-        return s
+        """Intent name from the canonical vocabulary, with legacy aliases resolved."""
+        return canonicalize_intent(self.intent)
 
     @field_validator("programming_language", mode="before")
     @classmethod
@@ -179,11 +192,12 @@ class IntentService:
             return None
 
     def classify_intent(self, text: str, db: Optional[Session] = None) -> str:
-        """Deterministically and/or via LLM classify user query into one of:
+        """Deterministically and/or via LLM classify user query into one of the
+        canonical intents:
         - 'user_code'
-        - 'repo question'
-        - 'described problem'
-        - 'topic request'
+        - 'repo_question'
+        - 'described_problem'
+        - 'topic_request'
         - 'out_of_scope'
         """
         # 1. Deterministic code detection
@@ -195,20 +209,20 @@ class IntentService:
         raw = text.strip()
         num_match = re.search(r"\b(?:problem|leetcode|question|lc|#)\s*#?\s*(\d+)\b", raw, re.IGNORECASE)
         if num_match or raw.isdigit():
-            return "repo question"
+            return "repo_question"
 
         norm_title = re.sub(r"\s+", "-", raw.lower())
         if norm_title in ("two-sum", "merge-intervals", "add-two-numbers"):
-            return "repo question"
+            return "repo_question"
 
         # 3. LLM classification
         classification = self.classify(text)
         if classification is not None:
             canonical = classification.canonical_intent
-            if canonical == "repo question":
+            if canonical == "repo_question":
                 if norm_title in ("two-sum", "merge-intervals") or "leetcode" in raw.lower():
-                    return "repo question"
-                return "described problem"
+                    return "repo_question"
+                return "described_problem"
             return canonical
 
         # 4. Fallback heuristics if classifier not active
@@ -216,8 +230,8 @@ class IntentService:
         if any(w in lower for w in ("weather", "holiday", "recipe", "cook", "pizza", "movie", "politics")):
             return "out_of_scope"
         if any(w in lower for w in ("binary search tree", "bst", "tree", "graph", "dp", "dynamic programming", "dijkstra")):
-            return "topic request"
+            return "topic_request"
         if "merge" in lower or "sort" in lower or "array" in lower:
-            return "described problem"
+            return "described_problem"
 
         return "out_of_scope"

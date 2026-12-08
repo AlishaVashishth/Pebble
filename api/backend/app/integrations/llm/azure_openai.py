@@ -27,7 +27,12 @@ class AzureOpenAIProvider(LLMProvider):
         self.api_version = api_version
         self.timeout_seconds = timeout_seconds
 
-    def complete(self, system_prompt: str, user_prompt: str) -> str:
+    def complete(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: Optional[int] = None,
+    ) -> str:
         """Call Azure OpenAI chat completions endpoint with automatic transient retry."""
         url = f"{self.endpoint}/openai/deployments/{self.deployment}/chat/completions?api-version={self.api_version}"
         headers = {
@@ -40,7 +45,7 @@ class AzureOpenAIProvider(LLMProvider):
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": 0.1,
-            "max_tokens": 2048,
+            "max_tokens": max_tokens or 2048,
             "response_format": {"type": "json_object"},
         }
 

@@ -62,18 +62,18 @@ def mock_llm_provider():
     "query, expected_intent",
     [
         (PYTHON_STRING_REVERSE, "user_code"),
-        ("two sum", "repo question"),
-        ("leetcode 56", "repo question"),
-        ("merge two sorted arrays", "described problem"),
+        ("two sum", "repo_question"),
+        ("leetcode 56", "repo_question"),
+        ("merge two sorted arrays", "described_problem"),
         ("I'm on holiday, generate a video", "out_of_scope"),
         ("what's the weather", "out_of_scope"),
         (JAVA_BUBBLE_SORT, "user_code"),
         (FENCED_PYTHON_FOR_LOOP, "user_code"),
-        ("explain binary search trees", "topic request"),
+        ("explain binary search trees", "topic_request"),
     ],
 )
 def test_nine_required_query_intents(mock_llm_provider, query, expected_intent):
-    """Verify all 9 queries are classified into their expected intents."""
+    """Verify all 9 queries are classified into canonical intents."""
     service = IntentService(provider=mock_llm_provider)
     actual_intent = service.classify_intent(query)
     assert actual_intent == expected_intent, f"Query '{query[:30]}...' expected {expected_intent}, got {actual_intent}"

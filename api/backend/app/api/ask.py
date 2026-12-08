@@ -38,4 +38,5 @@ def ask_question(
         programming_language=payload.programming_language,
         user=current_user,
         background_tasks=background_tasks,
+        previous_context=payload.previous_context,
     )

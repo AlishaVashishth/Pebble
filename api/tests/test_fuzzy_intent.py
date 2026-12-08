@@ -150,12 +150,12 @@ def test_dfs_search_in_cpp_does_not_return_word_search(seeded_db, monkeypatch, m
 
 
 @pytest.mark.db
-def test_fuzzy_match_dsa_problem_strict_threshold_rejection(seeded_db, monkeypatch, mock_llm_provider):
-    """When fuzzy match triggers classifier and intent is dsa_problem with top score < 0.6, return concept."""
+def test_fuzzy_match_legacy_dsa_problem_alias_strict_threshold_rejection(seeded_db, monkeypatch, mock_llm_provider):
+    """Legacy dsa_problem alias maps to repo_question; a top score < 0.6 still returns concept."""
     test_settings = Settings(INTENT_PROVIDER="mock")
     monkeypatch.setattr("backend.app.services.ask_service.get_settings", lambda: test_settings)
 
-    # Mock classifier returning dsa_problem for a nonexistent / weak matching problem
+    # Mock classifier returning the legacy dsa_problem alias for a nonexistent / weak matching problem
     mock_llm_provider.set_override(
         '{"intent": "dsa_problem", "clean_title": "Search In Grid Unmatched", "reply": "Searching for grid problem", "programming_language": "java"}'
     )

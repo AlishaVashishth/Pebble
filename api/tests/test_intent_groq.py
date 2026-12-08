@@ -56,7 +56,7 @@ def test_groq_provider_factory(monkeypatch):
 def test_groq_valid_json(groq_provider):
     """Valid completion response from Groq is parsed into IntentClassification."""
     expected_content = json.dumps({
-        "intent": "algorithm_concept",
+        "intent": "topic_request",
         "clean_title": "Binary Search",
         "reply": "Pebble can explain binary search.",
     })
@@ -83,7 +83,7 @@ def test_groq_valid_json(groq_provider):
         intent_service = IntentService(provider=groq_provider)
         classification = intent_service.classify("explain binary search")
         assert classification is not None
-        assert classification.intent == "algorithm_concept"
+        assert classification.intent == "topic_request"
         assert classification.clean_title == "Binary Search"
 
 

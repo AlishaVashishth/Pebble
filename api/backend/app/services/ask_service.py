@@ -2,13 +2,20 @@
 
 import logging
 import re
-from typing import Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
 from backend.app.config import get_settings
 from backend.app.core.code_detection import detect_pasted_code, detect_underlying_algorithm
-from backend.app.core.dsa_keywords import contains_dsa_keyword, has_prompt_injection
+from backend.app.core.dsa_keywords import (
+    REQUEST_MODE_LEARN,
+    classify_request_mode,
+    contains_dsa_keyword,
+    find_dsa_topic,
+    has_prompt_injection,
+)
+from backend.app.core.video_followup import is_video_followup
 from backend.app.models.ask_history import AskHistory
 from backend.app.models.user import User
 from backend.app.repositories.video_repository import VideoRepository
@@ -18,9 +25,11 @@ from backend.app.schemas.ask import (
     ProblemInfo,
     SolutionInfo,
 )
+from backend.app.schemas.lesson import Lesson
 from backend.app.schemas.video import CreateVideoJobRequest
 from backend.app.services.cache_service import CacheService
 from backend.app.services.intent_service import IntentService
+from backend.app.services.lesson_service import LessonService
 from backend.app.services.payload_builder import PayloadBuilder
 from backend.app.services.problem_service import ProblemService
 from backend.app.services.video_service import VideoService
@@ -34,6 +43,14 @@ OUT_OF_SCOPE_MESSAGE = (
 CONCEPT_MESSAGE = "Pebble will generate the explanation from your description."
 USER_CODE_MESSAGE = "Pebble will explain the algorithm behind your code."
 
+#: How a concept response relates to lesson generation.
+LESSON_GENERATED_STATUS = "generated"
+LESSON_FAILED_STATUS = "failed"
+LESSON_DISABLED_STATUS = "disabled"
+LESSON_FAILURE_MESSAGE = (
+    "Pebble could not finish that lesson right now. Please try again in a moment."
+)
+
 
 class AskService:
     """Service handling /ask queries and optional history persistence."""
@@ -42,9 +59,11 @@ class AskService:
         self,
         problem_service: Optional[ProblemService] = None,
         intent_service: Optional[IntentService] = None,
+        lesson_service: Optional[LessonService] = None,
     ):
         self.problem_service = problem_service or ProblemService()
         self.intent_service = intent_service or IntentService()
+        self.lesson_service = lesson_service or LessonService()
 
     def _extract_code_block(self, text: str) -> Tuple[bool, Optional[str], Optional[str], str]:
         """Detect and extract fenced or pasted code blocks."""
@@ -194,6 +213,70 @@ class AskService:
 
         return None, None, None
 
+    def _attach_lesson(
+        self,
+        response: AskResponse,
+        topic: str,
+        text: str,
+        programming_language: str,
+    ) -> AskResponse:
+        """Attach a generated lesson to a concept response, or record why not.
+
+        A learning request becomes a real lesson through the configured LLM provider.
+        With no provider configured the concept response is left exactly as before, and
+        a failed generation says so instead of being presented as a finished lesson.
+
+        A failed lesson also stops the video: building an animation from the bare
+        request text cannot teach the lesson that was asked for, and a generic video
+        shown next to a lesson error reads as a success that did not happen.
+        """
+        if not self.lesson_service.is_available():
+            response.lesson_status = LESSON_DISABLED_STATUS
+            return response
+
+        lesson = self.lesson_service.generate(
+            topic=topic,
+            text=text,
+            programming_language=programming_language,
+        )
+        if lesson is None:
+            logger.warning(
+                "Lesson generation failed for %r; no video will be started",
+                topic[:80],
+            )
+            response.lesson_status = LESSON_FAILED_STATUS
+            response.lesson_error = LESSON_FAILURE_MESSAGE
+            response.message = (
+                f"Pebble could not prepare a lesson on {topic.strip()[:60]} right now. "
+                "Please try again in a moment."
+            )
+            response.can_generate = False
+            response.video_request = None
+            response.video_payload = None
+            return response
+
+        brief = lesson.video_brief()
+        language = lesson.code_example.language or programming_language
+        response.lesson = lesson
+        response.lesson_status = LESSON_GENERATED_STATUS
+        response.message = f"Here is a beginner-friendly lesson on {lesson.topic}."
+        # The video is built from the lesson, not from the raw sentence, so it can
+        # teach the concept, the analogy and the worked steps. Within the existing
+        # engine contract the only free-text channel is question.title, so the
+        # lesson brief is packed into it (<= 300 chars, no solution code).
+        response.video_request = CreateVideoJobRequest(text=brief, programming_language=language)
+        response.video_payload = PayloadBuilder.build_payload(
+            text=brief, programming_language=language
+        )
+        # Writing the lesson must not start a video. The job is created only when
+        # the learner confirms, from the video_request kept in this response.
+        response.can_generate = True
+        response.video_confirmation_required = True
+        response.video_prompt = (
+            f"Would you like me to generate an animated video explaining {lesson.topic}?"
+        )
+        return response
+
     def _finalize_response(
         self,
         db: Session,
@@ -205,7 +288,11 @@ class AskService:
         background_tasks: Optional[BackgroundTasks] = None,
     ) -> AskResponse:
         """Enrich response with asynchronous or cached video job details and record history."""
-        if response.can_generate and response.video_request:
+        if (
+            response.can_generate
+            and response.video_request
+            and not response.video_confirmation_required
+        ):
             v_job_id, v_status, v_url = self._resolve_video_job(
                 db=db,
                 v_req=response.video_request,
@@ -226,6 +313,7 @@ class AskService:
         programming_language: str = "python",
         user: Optional[User] = None,
         background_tasks: Optional[BackgroundTasks] = None,
+        previous_context: Optional[Dict[str, Any]] = None,
     ) -> AskResponse:
         """Process an /ask query conforming to status specification.
 
@@ -239,6 +327,106 @@ class AskService:
                 available_languages=[],
                 can_generate=False,
             )
+
+        # 1b. Contextual video-generation follow-up ("Generate video", ...).
+        # These refer to a lesson already produced in the conversation and must
+        # NOT go through DSA topic detection or the out-of-scope classifier.
+        if is_video_followup(text):
+            ctx = previous_context if isinstance(previous_context, dict) else None
+            lesson = None
+            if ctx is not None:
+                raw_lesson = ctx.get("lesson")
+                if isinstance(raw_lesson, dict):
+                    try:
+                        lesson = Lesson.model_validate(raw_lesson)
+                    except Exception:
+                        lesson = None
+                elif raw_lesson is not None:
+                    lesson = raw_lesson
+
+            topic = None
+            if ctx is not None:
+                topic = ctx.get("topic")
+            if not topic and lesson is not None:
+                topic = getattr(lesson, "topic", None)
+            if not topic:
+                topic = "this topic"
+
+            lang = programming_language
+            if ctx is not None and ctx.get("programming_language"):
+                lang = ctx.get("programming_language")
+
+            v_req_raw = ctx.get("video_request") if ctx is not None else None
+            v_req: Optional[CreateVideoJobRequest] = None
+            if isinstance(v_req_raw, CreateVideoJobRequest):
+                v_req = v_req_raw
+            elif isinstance(v_req_raw, dict):
+                try:
+                    v_req = CreateVideoJobRequest.model_validate(v_req_raw)
+                except Exception:
+                    v_req = None
+
+            if v_req is not None:
+                # Reuse the lesson's programming language if the request omits it.
+                if not v_req.programming_language:
+                    v_req.programming_language = lang
+                brief = v_req.text
+                if v_req.problem_id is not None:
+                    payload = PayloadBuilder.build_payload(
+                        problem_id=v_req.problem_id,
+                        slug=None,
+                        title=v_req.title,
+                        code=v_req.user_code,
+                        programming_language=v_req.programming_language,
+                        validated=None,
+                        text=brief,
+                    )
+                else:
+                    payload = PayloadBuilder.build_payload(
+                        text=brief,
+                        programming_language=v_req.programming_language,
+                    )
+                response = AskResponse(
+                    status="concept",
+                    message=f"Generating an animated video explaining {topic}.",
+                    available_languages=[],
+                    can_generate=True,
+                    video_request=v_req,
+                    video_payload=payload,
+                    lesson=lesson,
+                    lesson_status="generated" if lesson is not None else None,
+                    video_confirmation_required=False,
+                    video_prompt=None,
+                )
+                return self._finalize_response(
+                    db, user, text, response, None, lang, background_tasks
+                )
+
+            # Lesson exists but no valid video request -> clear error.
+            if lesson is not None:
+                response = AskResponse(
+                    status="concept",
+                    message=(
+                        "I couldn't generate a video for this lesson because no "
+                        "video request is available. Please regenerate the lesson."
+                    ),
+                    available_languages=[],
+                    can_generate=False,
+                    lesson=lesson,
+                    lesson_status="generated",
+                )
+                self._safe_save_history(db, user, text, response.status, None, lang)
+                return response
+
+            # No previous lesson -> ask for a topic (never out_of_scope).
+            response = AskResponse(
+                status="clarify",
+                message="Which topic would you like a video about?",
+                available_languages=[],
+                can_generate=False,
+            )
+            self._safe_save_history(db, user, text, response.status, None, lang)
+            return response
 
         # 2. Pasted Code Handling
         has_code, code_content, code_lang, remaining_text = self._extract_code_block(text)
@@ -341,6 +529,53 @@ class AskService:
         settings = get_settings()
         intent_enabled = (settings.INTENT_PROVIDER or "off").strip().lower() != "off"
 
+        # Learning-vs-solving guard: a query framed as learning -- "explain two sum",
+        # "what is binary search", "teach me sliding window" -- asks for a concept
+        # explanation, so it must not be answered with the verified solution of a
+        # problem whose slug or number the words happen to match. That includes exact
+        # matches ("two sum" -> "two-sum", "binary search" -> "binary-search"), not
+        # just weak fuzzy candidates, so the guard applies to every resolved problem.
+        # Solving framing ("solve ...", "code for ...", "find the solution") and
+        # explicit problem references (a number, a URL, or the words
+        # "problem"/"question") are classified as solve requests and skip the guard,
+        # which keeps "solve two sum", "LeetCode 1" and "problem 56" on the problem
+        # path. Unresolved learning requests are handled by the classifier below and,
+        # for queries the classifier cannot help with, by the clarify/concept section.
+        if (
+            resolve_result.resolved
+            and resolve_result.problem
+            and classify_request_mode(text) == REQUEST_MODE_LEARN
+            and contains_dsa_keyword(text[:300])
+        ):
+            topic = find_dsa_topic(text)
+            label = (topic or query).strip()[:80]
+            c_text = text[:300]
+            v_req = CreateVideoJobRequest(
+                text=c_text,
+                programming_language=programming_language,
+            )
+            v_pl = PayloadBuilder.build_payload(
+                text=c_text,
+                programming_language=programming_language,
+            )
+            response = AskResponse(
+                status="concept",
+                message=f"Pebble will explain {label}.",
+                available_languages=[],
+                can_generate=True,
+                video_request=v_req,
+                video_payload=v_pl,
+            )
+            response = self._attach_lesson(
+                response=response,
+                topic=label,
+                text=text,
+                programming_language=programming_language,
+            )
+            return self._finalize_response(
+                db, user, text, response, None, programming_language, background_tasks
+            )
+
         # If problem resolved via fuzzy trigram match (candidates is a list) and INTENT_PROVIDER != "off",
         # do NOT accept it yet: call the intent classifier first.
         if (
@@ -353,8 +588,10 @@ class AskService:
             if classification is not None:
                 effective_lang = classification.programming_language or programming_language
 
-                if classification.intent in ("chitchat", "off_topic"):
-                    status_str = "chitchat" if classification.intent == "chitchat" else "out_of_scope"
+                intent = classification.canonical_intent
+
+                if intent in ("chitchat", "out_of_scope"):
+                    status_str = "chitchat" if intent == "chitchat" else "out_of_scope"
                     response = AskResponse(
                         status=status_str,
                         message=classification.reply,
@@ -365,7 +602,7 @@ class AskService:
                         self._safe_save_history(db, user, text, status_str, None, effective_lang)
                     return response
 
-                if classification.intent == "dsa_problem":
+                if intent in ("repo_question", "described_problem"):
                     clean_title = classification.clean_title or query
                     clean_res = self.problem_service.resolve_problem(
                         db=db, q=clean_title, language=effective_lang
@@ -454,9 +691,17 @@ class AskService:
                             video_request=v_req,
                             video_payload=v_pl,
                         )
+                        response = self._attach_lesson(
+                            response=response,
+                            topic=(classification.clean_title or query),
+                            text=text,
+                            programming_language=effective_lang,
+                        )
                         return self._finalize_response(db, user, text, response, None, effective_lang, background_tasks)
 
-                if classification.intent == "algorithm_concept":
+                # topic_request (and user_code, which the deterministic code pre-check
+                # normally handles earlier) is an explanation request, not a problem match.
+                if intent in ("topic_request", "user_code"):
                     c_text = (classification.clean_title or text)[:300]
                     v_req = CreateVideoJobRequest(
                         text=c_text,
@@ -473,6 +718,12 @@ class AskService:
                         can_generate=True,
                         video_request=v_req,
                         video_payload=v_pl,
+                    )
+                    response = self._attach_lesson(
+                        response=response,
+                        topic=(classification.clean_title or query),
+                        text=text,
+                        programming_language=effective_lang,
                     )
                     return self._finalize_response(db, user, text, response, None, effective_lang, background_tasks)
 
@@ -547,8 +798,10 @@ class AskService:
             if classification is not None:
                 effective_lang = classification.programming_language or programming_language
 
-                if classification.intent in ("chitchat", "off_topic"):
-                    status_str = "chitchat" if classification.intent == "chitchat" else "out_of_scope"
+                intent = classification.canonical_intent
+
+                if intent in ("chitchat", "out_of_scope"):
+                    status_str = "chitchat" if intent == "chitchat" else "out_of_scope"
                     response = AskResponse(
                         status=status_str,
                         message=classification.reply,
@@ -559,7 +812,7 @@ class AskService:
                         self._safe_save_history(db, user, text, status_str, None, effective_lang)
                     return response
 
-                if classification.intent == "dsa_problem" and classification.clean_title:
+                if intent in ("repo_question", "described_problem") and classification.clean_title:
                     clean_res = self.problem_service.resolve_problem(
                         db=db, q=classification.clean_title, language=effective_lang
                     )
@@ -621,8 +874,11 @@ class AskService:
                             )
                         return self._finalize_response(db, user, text, response, prob_info.id, effective_lang, background_tasks)
 
-                # algorithm_concept or unresolved dsa_problem
-                if classification.intent in ("algorithm_concept", "dsa_problem"):
+                # Every remaining canonical intent -- topic_request, user_code, or a
+                # repo_question/described_problem whose clean_title did not resolve --
+                # becomes a concept explanation. Listing all of them keeps the dispatch
+                # exhaustive so a classifier result can never reach the keyword gate.
+                if intent in ("topic_request", "user_code", "repo_question", "described_problem"):
                     c_title = (classification.clean_title or text)[:300]
                     v_req = CreateVideoJobRequest(
                         text=c_title,
@@ -640,6 +896,12 @@ class AskService:
                         video_request=v_req,
                         video_payload=v_pl,
                     )
+                    response = self._attach_lesson(
+                        response=response,
+                        topic=(classification.clean_title or query),
+                        text=text,
+                        programming_language=effective_lang,
+                    )
                     return self._finalize_response(db, user, text, response, None, effective_lang, background_tasks)
 
         # Case B: Problem NOT Resolved
@@ -653,11 +915,14 @@ class AskService:
                 can_generate=False,
             )
 
-        # Matches DSA keyword: check if it's clarify (several weak matches) or concept
+        # Matches DSA keyword: check if it's clarify (several weak matches) or concept.
+        # A learning request is never answered with a list of candidate problems: the
+        # user asked to understand something, so it falls through to the concept route.
         if (
             resolve_result.candidates
             and len(resolve_result.candidates) >= 2
             and resolve_result.candidates[0].score >= 0.25
+            and classify_request_mode(text) != REQUEST_MODE_LEARN
         ):
             candidates = [
                 CandidateInfo(
@@ -694,5 +959,11 @@ class AskService:
             can_generate=True,
             video_request=v_req,
             video_payload=v_pl,
+        )
+        response = self._attach_lesson(
+            response=response,
+            topic=(find_dsa_topic(text) or query),
+            text=text,
+            programming_language=programming_language,
         )
         return self._finalize_response(db, user, text, response, None, programming_language, background_tasks)

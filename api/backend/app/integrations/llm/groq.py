@@ -1,6 +1,7 @@
 """Groq LLM chat completion provider implementation."""
 
 import logging
+from typing import Optional
 import httpx
 
 from backend.app.integrations.llm.base import LLMProvider
@@ -22,7 +23,12 @@ class GroqProvider(LLMProvider):
         self.model = model
         self.timeout_seconds = timeout_seconds
 
-    def complete(self, system_prompt: str, user_prompt: str) -> str:
+    def complete(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: Optional[int] = None,
+    ) -> str:
         """Call Groq chat completions endpoint with automatic transient retry."""
         url = "https://api.groq.com/openai/v1/chat/completions"
         headers = {
@@ -36,7 +42,7 @@ class GroqProvider(LLMProvider):
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": 0.1,
-            "max_tokens": 2048,
+            "max_tokens": max_tokens or 2048,
             "response_format": {"type": "json_object"},
         }
 

@@ -23,7 +23,12 @@ class GeminiProvider(LLMProvider):
         self.model = model
         self.timeout_seconds = timeout_seconds
 
-    def complete(self, system_prompt: str, user_prompt: str) -> str:
+    def complete(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: Optional[int] = None,
+    ) -> str:
         """Call Gemini generateContent endpoint with structured JSON generation."""
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         headers = {
@@ -43,7 +48,7 @@ class GeminiProvider(LLMProvider):
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "temperature": 0.1,
-                "maxOutputTokens": 2048,
+                "maxOutputTokens": max_tokens or 2048,
             },
         }
 

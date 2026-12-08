@@ -97,6 +97,14 @@ class Settings(BaseSettings):
         default=10.0,
         description="Timeout in seconds for intent classification requests",
     )
+    LESSON_MAX_TOKENS: int = Field(
+        default=4096,
+        description=(
+            "Completion-token budget for lesson generation. A lesson is a long "
+            "structured JSON document: at 2048 tokens providers can truncate the "
+            "JSON mid-object and reject the whole request."
+        ),
+    )
     GROQ_API_KEY: str = Field(
         default="",
         description="Groq API key",

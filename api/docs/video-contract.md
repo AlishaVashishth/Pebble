@@ -85,6 +85,40 @@ Provenance logic:
 - Otherwise `validated = false` and `origin = 'ai_generated'`.
 - Returned as `solution` in `GET /video-jobs/{id}/result`.
 
+### Lesson-based teaching videos
+A learning request ("explain two pointers") produces a structured lesson in the
+backend. The video payload for that request is still one of the four cases above --
+the engine contract has no lesson field -- with the lesson's teaching beats packed
+into the one free-text channel it does support:
+```json
+{
+  "question": {"id": null, "slug": null, "title": "Teach Two Pointers. What it is. Dry run: ... Analogy: ..."},
+  "solution": {"programming_language": "python"},
+  "preferences": {"explanation_language": "English", "explanation_style": "beginner_friendly"}
+}
+```
+`question.title` carries the lesson topic, what the topic is, the first dry-run
+steps, the analogy and the complexity, in that priority order, kept under the 300
+character limit of the field. `question.id` and `slug` are null, so the engine
+treats the request as an algorithm/topic explanation, and no `solution.code` is sent,
+so a lesson video cannot narrate a LeetCode solution. `solution.programming_language`
+is the lesson's validated code language.
+
+Limitation: because the engine only reads the title, it receives a compressed brief
+rather than every lesson section. Delivering the full structured lesson would need a
+new field in the video engine request model and prompt.
+
+Consent: a generated lesson never starts a video. `/ask` returns
+`video_confirmation_required: true` with a `video_prompt` and the `video_request`
+the client may submit later; `video_job_id` stays null. The job is created only when
+the learner confirms (`POST /video-jobs`), and the backend cache/active-job rules
+make a repeated confirmation reuse the same job instead of creating another.
+
+Failure behaviour: when lesson generation fails, `/ask` reports
+`lesson_status: "failed"` with a readable `lesson_error`, returns no lesson, and
+starts no video job (`can_generate: false`). An animation built from the bare
+request sentence would not match the lesson that could not be prepared.
+
 ## 5. Cache Key Computation
 The cache key is computed **only inside the backend** (never sent to the video engine):
 - `sha256(problem_identifier + ":" + programming_language + ":" + user_code_hash)`

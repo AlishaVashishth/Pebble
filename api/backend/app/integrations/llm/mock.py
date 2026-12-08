@@ -39,7 +39,12 @@ class MockLLMProvider(LLMProvider):
         self._custom_handler = None
         self._programming_language = None
 
-    def complete(self, system_prompt: str, user_prompt: str) -> str:
+    def complete(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: Optional[int] = None,
+    ) -> str:
         """Return deterministic JSON response based on user_prompt."""
         if self._raise_error is not None:
             raise self._raise_error
@@ -83,7 +88,7 @@ class MockLLMProvider(LLMProvider):
         # Check for off-topic queries
         if any(w in lower_prompt for w in ("weather", "recipe", "cook", "pizza", "movie", "politics", "football", "holiday")):
             return json.dumps({
-                "intent": "off_topic",
+                "intent": "out_of_scope",
                 "clean_title": None,
                 "reply": "Sorry, I can only help with data structures and algorithms. Try a LeetCode number, a problem name, a topic like arrays, trees or graphs, or paste your own code.",
                 "programming_language": detected_lang,
@@ -125,7 +130,7 @@ class MockLLMProvider(LLMProvider):
 
         if "unknown problem" in lower_prompt:
             return json.dumps({
-                "intent": "dsa_problem",
+                "intent": "repo_question",
                 "clean_title": "Nonexistent Problem 9999",
                 "reply": "Looking for DSA problem.",
                 "programming_language": detected_lang,
@@ -142,7 +147,7 @@ class MockLLMProvider(LLMProvider):
 
         if "binary search" in lower_prompt:
             return json.dumps({
-                "intent": "algorithm_concept",
+                "intent": "topic_request",
                 "clean_title": "Binary Search",
                 "reply": "Pebble will generate an explanation for binary search.",
                 "programming_language": detected_lang,
@@ -150,7 +155,7 @@ class MockLLMProvider(LLMProvider):
 
         if "dijkstra" in lower_prompt:
             return json.dumps({
-                "intent": "algorithm_concept",
+                "intent": "topic_request",
                 "clean_title": "Dijkstra's Algorithm",
                 "reply": "Pebble will generate an explanation for Dijkstra's algorithm.",
                 "programming_language": detected_lang,
@@ -158,7 +163,7 @@ class MockLLMProvider(LLMProvider):
 
         if "dfs" in lower_prompt or "depth first search" in lower_prompt:
             return json.dumps({
-                "intent": "algorithm_concept",
+                "intent": "topic_request",
                 "clean_title": "Depth First Search",
                 "reply": "Pebble will generate an explanation for Depth First Search.",
                 "programming_language": detected_lang,
@@ -166,7 +171,7 @@ class MockLLMProvider(LLMProvider):
 
         # Default fallback: concept
         return json.dumps({
-            "intent": "algorithm_concept",
+            "intent": "topic_request",
             "clean_title": None,
             "reply": "Pebble will generate an explanation for this algorithm concept.",
             "programming_language": detected_lang,

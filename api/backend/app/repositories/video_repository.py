@@ -197,7 +197,8 @@ class VideoRepository:
             job.status = status
             job.stage = stage
             if error_code is not None:
-                job.error_code = error_code
+                # Defensive: never exceed the VARCHAR(100) column width.
+                job.error_code = str(error_code)[:100]
             if completed_at is not None:
                 job.completed_at = completed_at
             elif status == "completed" and not job.completed_at:

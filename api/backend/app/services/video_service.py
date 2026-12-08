@@ -91,6 +91,23 @@ class VideoService:
             "origin": origin,
         }
 
+    @staticmethod
+    def _normalize_error_code(error_val: Optional[Any]) -> str:
+        """Return a short, stable error identifier safe for the VARCHAR(100) column.
+
+        Raw exception/GenerationError text is never stored directly; long or
+        unstable messages are collapsed to ``render_failed`` and the full text is
+        expected to be logged separately by the caller.
+        """
+        if error_val is None:
+            return "render_failed"
+        text = str(error_val).strip()
+        if not text:
+            return "render_failed"
+        if len(text) <= 100:
+            return text
+        return "render_failed"
+
     def _verify_video_url_live(self, video_url: str) -> bool:
         """Perform HEAD request in non-mock mode. Returns False if 404."""
         settings = get_settings()
@@ -500,12 +517,20 @@ class VideoService:
                         break
 
                     elif status_val == "failed":
+                        # Never persist raw exception/GenerationError text into the
+                        # VARCHAR(100) error_code column; collapse to a short,
+                        # stable identifier and log the full text separately.
+                        full_error = error_val
+                        logger.error(
+                            "Video job %s failed: %s", job_id, full_error
+                        )
+                        error_code = self._normalize_error_code(full_error)
                         self.video_repo.update_job_status(
                             db=session,
                             job_id=job_uuid,
                             status="failed",
                             stage="failed",
-                            error_code=error_val or "render_failed",
+                            error_code=error_code,
                         )
                         # Backfill failed status into stored conversation messages
                         try:
@@ -516,7 +541,7 @@ class VideoService:
                                 if isinstance(msg.meta, dict) and msg.meta.get("video_job_id") == str(job_uuid):
                                     updated_meta = dict(msg.meta)
                                     updated_meta["video_status"] = "failed"
-                                    updated_meta["video_error"] = error_val or "render_failed"
+                                    updated_meta["video_error"] = error_code
                                     msg.meta = updated_meta
                                     session.add(msg)
                         except Exception as backfill_err:
