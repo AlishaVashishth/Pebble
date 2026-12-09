@@ -89,9 +89,10 @@ class LLMClient:
 
         self.deployment = settings.azure_deployment
         self.max_output_tokens = settings.max_output_tokens
-        # Some deployments reject temperature; remember the rejection so later
-        # calls (retries, repairs) do not pay for the same failed request again.
-        self.use_temperature = True
+        # Only send temperature=0 when explicitly enabled; some deployments
+        # reject it, so we also remember any rejection for later calls.
+        self.use_temperature = settings.llm_send_temperature
+        self.reasoning_effort = settings.llm_reasoning_effort
         self._client = AzureOpenAI(
             azure_endpoint=settings.azure_endpoint,
             api_key=settings.azure_api_key,
@@ -107,7 +108,11 @@ class LLMClient:
         return {}
 
     def _create(
-        self, prompt: str, use_temperature: bool, token_key: str | None
+        self,
+        prompt: str,
+        use_temperature: bool,
+        token_key: str | None,
+        reasoning_effort: str | None = None,
     ) -> LLMResponse:
         kwargs: dict[str, Any] = {
             "model": self.deployment,
@@ -115,6 +120,8 @@ class LLMClient:
         }
         if use_temperature:
             kwargs["temperature"] = 0
+        if reasoning_effort:
+            kwargs["reasoning_effort"] = reasoning_effort
         if token_key:
             kwargs[token_key] = self.max_output_tokens
         started = time.monotonic()
@@ -139,11 +146,12 @@ class LLMClient:
     def call_llm(self, prompt: str) -> LLMResponse:
         """Send the prompt as a single user message and return text + usage."""
         temperature = self.use_temperature
+        reasoning_effort = self.reasoning_effort
         token_key = "max_completion_tokens" if self.max_output_tokens else None
 
-        for _ in range(4):
+        for _ in range(5):
             try:
-                return self._create(prompt, temperature, token_key)
+                return self._create(prompt, temperature, token_key, reasoning_effort)
             except TruncatedOutputError:
                 raise
             except PebbleError:
@@ -153,6 +161,14 @@ class LLMClient:
                     logger.warning("API rejected temperature=0; retrying without it")
                     temperature = False
                     self.use_temperature = False
+                    continue
+                if reasoning_effort and _is_param_error(exc, "reasoning_effort"):
+                    logger.warning(
+                        "API rejected reasoning_effort=%s; retrying without it",
+                        reasoning_effort,
+                    )
+                    reasoning_effort = None
+                    self.reasoning_effort = None
                     continue
                 if token_key == "max_completion_tokens" and _is_param_error(
                     exc, "max_completion_tokens"

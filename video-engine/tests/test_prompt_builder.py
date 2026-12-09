@@ -184,3 +184,18 @@ def test_prompt_requires_finish_scene_and_drops_the_old_fade_ramp(env_info):
     assert "finish_scene(self)" in fixer
     assert "finish_scene is provided by the pipeline" in fixer
     assert "FAILING SCENE: Scene1_Intro" in fixer
+
+
+def test_fixer_prompt_includes_forbidden_constructs(env_info):
+    from pebble.prompt_builder import build_fixer_prompt, build_forbidden_block
+    from pebble.validators import ALLOWED_IMPORTS, FORBIDDEN_NAMES
+
+    block = build_forbidden_block()
+    for name in sorted(FORBIDDEN_NAMES):
+        assert name in block
+    for mod in sorted(ALLOWED_IMPORTS):
+        assert mod in block
+    assert "Do not use any forbidden construct, even to be defensive." in block
+
+    fixer = build_fixer_prompt("class Scene1_Intro(Scene):\n    pass\n", "Scene1_Intro", "boom", env_info)
+    assert block in fixer

@@ -185,6 +185,10 @@ class Settings:
     max_generation_attempts: int = 3
     max_render_retries: int = 3
     render_workers: int = 3
+    tts_workers: int = 4
+    llm_send_temperature: bool = False
+    llm_reasoning_effort: str | None = None
+    per_scene_repair: bool = True
     max_output_tokens: int | None = None
     llm_input_price_per_1m: float = DEFAULT_LLM_INPUT_PRICE
     llm_output_price_per_1m: float = DEFAULT_LLM_OUTPUT_PRICE
@@ -209,6 +213,10 @@ class Settings:
             f"max_generation_attempts={self.max_generation_attempts!r}, "
             f"max_render_retries={self.max_render_retries!r}, "
             f"render_workers={self.render_workers!r}, "
+            f"tts_workers={self.tts_workers!r}, "
+            f"llm_send_temperature={self.llm_send_temperature!r}, "
+            f"llm_reasoning_effort={self.llm_reasoning_effort!r}, "
+            f"per_scene_repair={self.per_scene_repair!r}, "
             f"max_output_tokens={self.max_output_tokens!r}, "
             f"llm_input_price_per_1m={self.llm_input_price_per_1m!r}, "
             f"llm_output_price_per_1m={self.llm_output_price_per_1m!r}, "
@@ -274,6 +282,17 @@ def _optional_float(raw: str | None, name: str) -> float | None:
     return value
 
 
+def _bool_env(raw: str | None, default: bool, name: str) -> bool:
+    if raw is None or not raw.strip():
+        return default
+    lowered = raw.strip().lower()
+    if lowered in {"1", "true", "yes", "on"}:
+        return True
+    if lowered in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigError(f"{name} must be a boolean (true/false), got {raw!r}")
+
+
 def load_settings() -> Settings:
     """Read settings from the environment (.env already loaded)."""
     load_env()
@@ -292,6 +311,13 @@ def load_settings() -> Settings:
     if tokens_raw is not None and tokens_raw.strip():
         tokens = _positive_int(tokens_raw, 0, "PEBBLE_MAX_OUTPUT_TOKENS")
 
+    reasoning_raw = os.environ.get("PEBBLE_LLM_REASONING_EFFORT")
+    reasoning_effort = (
+        reasoning_raw.strip().lower()
+        if reasoning_raw is not None and reasoning_raw.strip()
+        else None
+    )
+
     return Settings(
         azure_endpoint=normalize_endpoint(first_env(AZURE_ENDPOINT_KEYS)),
         azure_api_key=first_env(AZURE_API_KEY_KEYS),
@@ -309,6 +335,20 @@ def load_settings() -> Settings:
         ),
         render_workers=_positive_int(
             os.environ.get("PEBBLE_RENDER_WORKERS"), 3, "PEBBLE_RENDER_WORKERS"
+        ),
+        tts_workers=_positive_int(
+            os.environ.get("PEBBLE_TTS_WORKERS"), 4, "PEBBLE_TTS_WORKERS"
+        ),
+        llm_send_temperature=_bool_env(
+            os.environ.get("PEBBLE_LLM_SEND_TEMPERATURE"),
+            False,
+            "PEBBLE_LLM_SEND_TEMPERATURE",
+        ),
+        llm_reasoning_effort=reasoning_effort,
+        per_scene_repair=_bool_env(
+            os.environ.get("PEBBLE_PER_SCENE_REPAIR"),
+            True,
+            "PEBBLE_PER_SCENE_REPAIR",
         ),
         max_output_tokens=tokens,
         llm_input_price_per_1m=_positive_float(

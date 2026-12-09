@@ -548,7 +548,7 @@ def test_startup_restart_resume(db_session):
 
 @pytest.mark.db
 def test_limit_one_active_job_per_user(client, db_session):
-    """Submitting another request while one is queued/running returns existing active job."""
+    """Same fingerprint returns existing active job; different fingerprint returns 429."""
     user, headers = create_user_and_headers(db_session, "lim_one")
 
     payload1 = {"text": "explain binary search", "programming_language": "python"}
@@ -556,14 +556,16 @@ def test_limit_one_active_job_per_user(client, db_session):
     assert resp1.status_code == 200
     job1_id = resp1.json()["id"]
 
-    # Second request with different text while first is still queued
+    # Same request while active returns the existing job
+    resp_same = client.post("/video-jobs", json=payload1, headers=headers)
+    assert resp_same.status_code == 200
+    assert resp_same.json()["id"] == job1_id
+
+    # Second request with different text while first is still queued returns 429
     payload2 = {"text": "explain breadth first search", "programming_language": "python"}
     resp2 = client.post("/video-jobs", json=payload2, headers=headers)
-    assert resp2.status_code == 200
-    job2_id = resp2.json()["id"]
-
-    # Returns the existing job instead of creating a new one
-    assert job1_id == job2_id
+    assert resp2.status_code == 429
+    assert "already have a video generating" in resp2.json()["detail"].lower()
 
 
 @pytest.mark.db

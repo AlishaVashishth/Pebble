@@ -27,13 +27,14 @@ from pebble.workspace import WORKSPACE_ROOT
 # One shared append-only log next to the job folders, so --costs can aggregate.
 COST_LOG_PATH = WORKSPACE_ROOT / "cost_log.jsonl"
 
-LLM_PURPOSES = ("generate", "regenerate", "repair")
+LLM_PURPOSES = ("generate", "regenerate", "generation_repair", "repair")
 TTS_PURPOSE = "tts"
 PURPOSES = LLM_PURPOSES + (TTS_PURPOSE,)
 
 ROW_LABELS = {
     "generate": "generation (first attempt)",
     "regenerate": "regeneration (after rejection)",
+    "generation_repair": "generation repairs (per-scene)",
     "repair": "render repairs",
     "tts": "speech synthesis",
 }
@@ -183,6 +184,7 @@ class CostTracker:
         return [
             {"purpose": purpose, "label": ROW_LABELS[purpose], **by_purpose[purpose]}
             for purpose in PURPOSES
+            if purpose != "generation_repair" or by_purpose[purpose]["calls"] > 0
         ]
 
     def to_dict(self, video_seconds: float | None = None) -> dict[str, Any]:

@@ -226,6 +226,16 @@ def _fit(mob, max_width=None, max_height=None):
     return mob
 
 
+def _fit_in_cell(text_mob, rect) -> None:
+    """Scale text down when needed so it never overflows its enclosing box."""
+    max_w = float(rect.width) * 0.84
+    max_h = float(rect.height) * 0.72
+    if text_mob.width > max_w and max_w > 0:
+        text_mob.scale_to_fit_width(max_w)
+    if text_mob.height > max_h and max_h > 0:
+        text_mob.scale_to_fit_height(max_h)
+
+
 # The visible frame (Manim default 16:9) and the margin kept clear of its edge.
 FRAME_HALF_W = 7.11
 FRAME_HALF_H = 4.0
@@ -587,6 +597,7 @@ class ArrayViz(_IntroMixin, VGroup):
 
         for rect, value in zip(self.cells, self.values):
             text = _text(value, size=32)
+            _fit_in_cell(text, rect)
             text.move_to(rect.get_center())
             self.value_texts.append(text)
 
@@ -614,8 +625,10 @@ class ArrayViz(_IntroMixin, VGroup):
 
     # -- values ---------------------------------------------------------
     def _repaint_value(self, index: int, value) -> Text:
-        old = self.value_texts[index]
-        new = _text(value, size=32).move_to(old.get_center())
+        rect = self.cells[index]
+        new = _text(value, size=32)
+        _fit_in_cell(new, rect)
+        new.move_to(rect.get_center())
         self.value_texts[index] = new
         self.values[index] = value
         return new
@@ -645,9 +658,13 @@ class ArrayViz(_IntroMixin, VGroup):
     def set_value(self, index: int, value):
         _check_index(index, len(self.cells), "cell index")
         old = self.value_texts[index]
+        rect = self.cells[index]
         # Apply immediately: a forgotten self.play must still show the right
         # value. The returned animation is only the visual beat.
-        new = _become(old, _text(value, size=32).move_to(old.get_center()))
+        target = _text(value, size=32)
+        _fit_in_cell(target, rect)
+        target.move_to(rect.get_center())
+        new = _become(old, target)
         self.value_texts[index] = new
         self.values[index] = value
         return Indicate(new, color=C_TEXT, scale_factor=1.06)
@@ -656,8 +673,14 @@ class ArrayViz(_IntroMixin, VGroup):
         _check_index(i, len(self.cells))
         _check_index(j, len(self.cells))
         left, right = self.value_texts[i], self.value_texts[j]
-        new_left = _become(left, _text(self.values[j], size=32).move_to(left.get_center()))
-        new_right = _become(right, _text(self.values[i], size=32).move_to(right.get_center()))
+        left_target = _text(self.values[j], size=32)
+        _fit_in_cell(left_target, self.cells[i])
+        left_target.move_to(self.cells[i].get_center())
+        right_target = _text(self.values[i], size=32)
+        _fit_in_cell(right_target, self.cells[j])
+        right_target.move_to(self.cells[j].get_center())
+        new_left = _become(left, left_target)
+        new_right = _become(right, right_target)
         self.values[i], self.values[j] = self.values[j], self.values[i]
         self.value_texts[i], self.value_texts[j] = new_left, new_right
         return AnimationGroup(
@@ -691,7 +714,9 @@ class ArrayViz(_IntroMixin, VGroup):
         self.body.add(rect)
         self.add(rect)
 
-        text = _text(value, size=32).move_to(rect.get_center())
+        text = _text(value, size=32)
+        _fit_in_cell(text, rect)
+        text.move_to(rect.get_center())
         self.value_texts.append(text)
         self.body.add(text)
         self.add(text)
@@ -1365,15 +1390,16 @@ class StackViz(_IntroMixin, VGroup):
 
     def _make_box(self, value, slot: int):
         box = RoundedRectangle(
-            corner_radius=0.1,
-            width=3.4,
+            corner_radius=0.1 * self._s,
+            width=3.4 * self._s,
             height=self._box_h,
             fill_color=C_PANEL,
             fill_opacity=0.95,
             stroke_color=DIM_EDGE,
             stroke_width=2.6,
         )
-        label = _text(value, size=26)
+        label = _text(value, size=max(14, int(round(26 * self._s))))
+        _fit_in_cell(label, box)
         label.move_to(box.get_center())
         group = VGroup(box, label)
         group.box, group.label = box, label

@@ -45,6 +45,8 @@ logger = logging.getLogger(__name__)
 
 MANIM_TIMEOUT = 900
 ERROR_TAIL_LINES = 60
+MAX_ENV_RETRIES = 2
+ENV_RETRY_DELAY = 1.0
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 HELPERS_TEMPLATE = TEMPLATES_DIR / "pebble_helpers.py"
@@ -80,6 +82,49 @@ class RenderAttempt:
 def tail_lines(text: str, count: int = ERROR_TAIL_LINES) -> str:
     lines = [line for line in (text or "").strip().splitlines() if line.strip()]
     return "\n".join(lines[-count:])
+
+
+_CODE_OR_TIMEOUT_MARKERS = (
+    "pebblelayouterror",
+    "syntaxerror",
+    "indentationerror",
+    "nameerror",
+    "typeerror",
+    "valueerror",
+    "attributeerror",
+    "keyerror",
+    "indexerror",
+    "zerodivisionerror",
+    "importerror",
+    "modulenotfounderror",
+    "timed out",
+)
+
+_ENV_ERROR_MARKERS = (
+    "permissionerror",
+    "winerror 32",
+    "winerror 5",
+    "blockingioerror",
+    "resource temporarily unavailable",
+    "no space left on device",
+    "broken pipe",
+    "being used by another process",
+    "access is denied",
+    "sharing violation",
+    "error opening output",
+    "error opening input",
+    "could not open file",
+)
+
+
+def _is_environment_error(stderr: str) -> bool:
+    """True for transient OS/file-lock/IO/ffmpeg errors, never code or timeout errors."""
+    lowered = (stderr or "").lower()
+    if not lowered:
+        return False
+    if any(marker in lowered for marker in _CODE_OR_TIMEOUT_MARKERS):
+        return False
+    return any(marker in lowered for marker in _ENV_ERROR_MARKERS)
 
 
 def strip_markdown_fences(text: str) -> str:
@@ -239,6 +284,7 @@ class SceneRenderer:
         self._client = client
         self.cost = cost
         self._lock = threading.Lock()
+        self._render_counts: dict[str, int] = {}
 
     @property
     def client(self) -> LLMClient:
@@ -296,7 +342,10 @@ class SceneRenderer:
             return RenderAttempt(None, f"manim could not start: {exc}", [], False)
 
         elapsed = time.monotonic() - started
-        self._write_render_log(class_name, cmd, stdout, stderr, code, elapsed)
+        with self._lock:
+            attempt_num = self._render_counts.get(class_name, 0) + 1
+            self._render_counts[class_name] = attempt_num
+        self._write_render_log(class_name, cmd, stdout, stderr, code, elapsed, attempt_num)
         issues = read_audit(self.workspace, class_name)
         output = self._find_output(media_dir, class_name)
 
@@ -313,12 +362,14 @@ class SceneRenderer:
         layout_failed = bool(issues) and (
             "PebbleLayoutError" in (stderr or "") or "layout audit" in (stderr or "")
         )
+        stderr_preview = tail_lines(stderr, 5)
         logger.warning(
-            "[render] %s %s (exit %s)  %.1fs",
+            "[render] %s %s (exit %s)  %.1fs%s",
             class_name,
             "failed the layout audit" if layout_failed else "failed",
             code,
             elapsed,
+            f"\n{stderr_preview}" if stderr_preview else "",
         )
         return RenderAttempt(None, error, issues, layout_failed)
 
@@ -330,8 +381,10 @@ class SceneRenderer:
         stderr: str,
         code: int,
         elapsed: float,
+        attempt_num: int = 1,
     ) -> None:
-        log_path = self.workspace.render_logs_dir / f"{class_name}.log"
+        attempt_path = self.workspace.render_logs_dir / f"{class_name}.attempt{attempt_num}.log"
+        latest_path = self.workspace.render_logs_dir / f"{class_name}.log"
         body = [
             f"$ {' '.join(cmd)}",
             f"exit code: {code}   elapsed: {elapsed:.1f}s",
@@ -341,10 +394,12 @@ class SceneRenderer:
             "--- stderr ---",
             stderr or "",
         ]
-        try:
-            log_path.write_text("\n".join(body), encoding="utf-8")
-        except OSError:  # pragma: no cover - logging must never break a render
-            logger.debug("could not write render log %s", log_path)
+        text = "\n".join(body)
+        for path in (attempt_path, latest_path):
+            try:
+                path.write_text(text, encoding="utf-8")
+            except OSError:  # pragma: no cover - logging must never break a render
+                logger.debug("could not write render log %s", path)
 
     @staticmethod
     def _find_output(media_dir: Path, class_name: str) -> Path | None:
@@ -448,6 +503,28 @@ class SceneRenderer:
         expected = self.expected_names
         logger.info("[render %d/%d] %s", index, len(expected), scene.class_name)
         attempt = self._run_manim(scene.class_name)
+
+        env_retries = 0
+        while (
+            attempt.output is None
+            and not attempt.layout_failed
+            and env_retries < MAX_ENV_RETRIES
+            and _is_environment_error(attempt.error)
+        ):
+            env_retries += 1
+            logger.warning(
+                "[render %d/%d] %s hit environment error (plain retry %d/%d in %.1fs): %s",
+                index,
+                len(expected),
+                scene.class_name,
+                env_retries,
+                MAX_ENV_RETRIES,
+                ENV_RETRY_DELAY,
+                tail_lines(attempt.error, 3),
+            )
+            time.sleep(ENV_RETRY_DELAY)
+            attempt = self._run_manim(scene.class_name)
+
         attempts = 0
         applied = 0
         last_problems: str | None = None

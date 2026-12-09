@@ -1,0 +1,9 @@
+{
+  "question": {"id": 22, "slug": "generate-parentheses", "title": "Generate Parentheses"},
+  "solution": {
+    "code": "class Solution:\n    def generateParenthesis(self, n: int):\n        res = []\n        def backtrack(open_n, closed_n, path):\n            if open_n == closed_n == n:\n                res.append(\"\".join(path))\n                return\n            if open_n < n:\n                path.append(\"(\")\n                backtrack(open_n + 1, closed_n, path)\n                path.pop()\n            if closed_n < open_n:\n                path.append(\")\")\n                backtrack(open_n, closed_n + 1, path)\n                path.pop()\n        backtrack(0, 0, [])\n        return res\n",
+    "programming_language": "python",
+    "validated": true
+  },
+  "preferences": {"explanation_language": "English", "explanation_style": "beginner_friendly"}
+}

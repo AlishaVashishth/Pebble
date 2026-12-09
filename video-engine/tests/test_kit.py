@@ -806,3 +806,25 @@ def test_beat_writes_one_sync_line(kit, monkeypatch, tmp_path, capsys):
     assert "[sync] FakeBeatScene beat 1/2" in out
     assert "[sync] FakeBeatScene beat 2/2" in out
     assert 'caption="second"' in out
+
+
+def test_array_set_value_on_empty_cell_centers_and_fits_long_text(kit):
+    arr = kit.ArrayViz(["", "", "", "", "", ""], label="answers")
+    arr.set_value(0, "((()))")
+    cell_center = arr.cells[0].get_center()
+    text_center = arr.value_texts[0].get_center()
+    assert abs(float(text_center[0]) - float(cell_center[0])) < 1e-3
+    assert abs(float(text_center[1]) - float(cell_center[1])) < 1e-3
+    assert arr.value_texts[0].width <= arr.cells[0].width * 0.85
+
+
+def test_stack_push_in_narrow_lane_scales_box_and_centers_label(kit):
+    stack = kit.StackViz("Output", items=(), at=kit.RIGHT_LANE, max_width=5.4)
+    stack.push("((()))")
+    item = stack.items[0]
+    box_center = item.box.get_center()
+    label_center = item.label.get_center()
+    assert abs(float(label_center[0]) - float(box_center[0])) < 1e-3
+    assert abs(float(label_center[1]) - float(box_center[1])) < 1e-3
+    assert item.box.width <= 3.4 * stack._s + 1e-6
+    assert item.label.width <= item.box.width * 0.85

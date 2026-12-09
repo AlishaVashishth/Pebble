@@ -248,3 +248,80 @@ def test_strip_markdown_fences():
         "from manim import *"
     )
     assert strip_markdown_fences("from manim import *").strip() == "from manim import *"
+
+
+# ---------------------------------------------------------------------------
+# environment error detection, plain retries, and per-attempt render logs
+# ---------------------------------------------------------------------------
+
+
+def test_is_environment_error_classifier():
+    from pebble.renderer import _is_environment_error
+
+    assert _is_environment_error("PermissionError: [WinError 32] The process cannot access the file because it is being used by another process")
+    assert _is_environment_error("OSError: [WinError 5] Access is denied")
+    assert _is_environment_error("BlockingIOError: [Errno 11] Resource temporarily unavailable")
+    assert _is_environment_error("OSError: [Errno 28] No space left on device")
+    assert _is_environment_error("BrokenPipeError: [Errno 32] Broken pipe")
+    assert _is_environment_error("ffmpeg: Error opening output file out.mp4")
+
+    assert not _is_environment_error("manim timed out after 900s rendering Scene1_Tiny")
+    assert not _is_environment_error("SyntaxError: invalid syntax")
+    assert not _is_environment_error("NameError: name 'foo' is not defined")
+    assert not _is_environment_error("TypeError: bad operand type")
+    assert not _is_environment_error("AttributeError: 'ArrayViz' object has no attribute 'foo'")
+    assert not _is_environment_error("PebbleLayoutError: overlap")
+    assert not _is_environment_error("")
+
+
+def test_env_error_retries_plainly_before_llm_repair_and_keeps_attempt_logs(monkeypatch):
+    import subprocess
+
+    workspace = _job()
+    workspace.animation_path.write_text(TINY_SCENE, encoding="utf-8")
+
+    calls = {"count": 0}
+    sleeps: list[float] = []
+
+    def fake_run(cmd, **kwargs):
+        calls["count"] += 1
+        n = calls["count"]
+        if n <= 2:
+            # First two attempts fail with a file lock error; 3rd fails with a code error.
+            stderr = (
+                "PermissionError: [WinError 32] being used by another process"
+                if n <= 2
+                else ""
+            )
+            return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=stderr)
+        if n == 3:
+            return subprocess.CompletedProcess(
+                cmd, 1, stdout="", stderr="NameError: name 'missing' is not defined"
+            )
+        # 4th attempt (after LLM repair) succeeds and writes output mp4.
+        out_dir = workspace.media_dir / "Scene1_Tiny" / "videos" / "animation_render" / "480p15"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / "Scene1_Tiny.mp4").write_bytes(b"fake-mp4")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    monkeypatch.setattr("pebble.renderer.subprocess.run", fake_run)
+    monkeypatch.setattr("pebble.renderer.time.sleep", sleeps.append)
+    monkeypatch.setattr("pebble.renderer.probe_duration", lambda _p: 1.5)
+
+    client = FakeClient([TINY_SCENE])
+    rendered = render_scenes(
+        _result(["Scene1_Tiny"]), workspace, _settings(retries=1), ENV, client=client
+    )
+
+    # 2 plain retries (1s sleep each) + 1 code failure -> 1 LLM repair -> 4th render succeeds.
+    assert calls["count"] == 4
+    assert sleeps == [1.0, 1.0]
+    assert len(client.prompts) == 1
+    assert rendered[0].repair_attempts == 1
+    assert rendered[0].repairs_applied == 1
+
+    # Per-attempt logs and latest log are all preserved.
+    for attempt_num in (1, 2, 3, 4):
+        assert (workspace.render_logs_dir / f"Scene1_Tiny.attempt{attempt_num}.log").exists()
+    latest = (workspace.render_logs_dir / "Scene1_Tiny.log").read_text(encoding="utf-8")
+    assert "exit code: 0" in latest
