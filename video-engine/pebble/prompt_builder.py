@@ -17,6 +17,7 @@ from pebble.models import (
     VideoRequest,
 )
 from pebble.styles import get_style
+from pebble.validators import ALLOWED_IMPORTS, FORBIDDEN_NAMES
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 SYSTEM_PROMPT_PATH = PROMPTS_DIR / "system_prompt.txt"
@@ -152,6 +153,17 @@ def _fill(template: str, values: dict[str, str], label: str) -> str:
     return filled
 
 
+def build_forbidden_block() -> str:
+    """Summarize forbidden names/attributes and allowed imports from validators."""
+    forbidden = ", ".join(sorted(FORBIDDEN_NAMES))
+    allowed = ", ".join(sorted(ALLOWED_IMPORTS))
+    return (
+        f"Forbidden names/attributes (never call or access, plus dunder __*__): {forbidden}. "
+        f"Allowed imports only: {allowed}. "
+        "Do not use any forbidden construct, even to be defensive."
+    )
+
+
 def build_fixer_prompt(
     script: str,
     scene_class: str,
@@ -165,6 +177,7 @@ def build_fixer_prompt(
         {
             "manim_version": env_info.manim_version,
             "latex_block": build_latex_block(env_info),
+            "forbidden_block": build_forbidden_block(),
             "allowed_api": get_allowed_api_reference(),
             "scene_class": scene_class,
             "error_tail": error_tail,

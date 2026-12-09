@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import io
 import logging
 import re
@@ -122,6 +123,14 @@ def _is_permanent(error: str) -> bool:
     return any(marker in lowered for marker in _PERMANENT_MARKERS)
 
 
+def _is_rate_limit(error: str) -> bool:
+    lowered = (error or "").lower()
+    return any(
+        marker in lowered
+        for marker in ("429", "too many requests", "rate limit", "throttl")
+    )
+
+
 def _synthesize_with_retries(text: str, voice: str, settings: Settings) -> bytes:
     last_error = ""
     for attempt in range(MAX_TRANSIENT_RETRIES + 1):
@@ -131,7 +140,10 @@ def _synthesize_with_retries(text: str, voice: str, settings: Settings) -> bytes
             raise
         except TTSError as exc:
             last_error = str(exc)
-            if _is_permanent(last_error) or "canceled the synthesis" in last_error:
+            rate_limited = _is_rate_limit(last_error)
+            if not rate_limited and (
+                _is_permanent(last_error) or "canceled the synthesis" in last_error
+            ):
                 # A cancellation is the service's verdict, not a flaky call: retrying
                 # it only burns time (and has crashed the native SDK).
                 raise
@@ -142,6 +154,8 @@ def _synthesize_with_retries(text: str, voice: str, settings: Settings) -> bytes
                     MAX_TRANSIENT_RETRIES + 1,
                     last_error,
                 )
+                if rate_limited:
+                    time.sleep(0.5 * (2**attempt))
         except Exception as exc:  # noqa: BLE001 - network/SDK errors are transient here
             last_error = f"{type(exc).__name__}: {exc}"
             if _is_permanent(last_error):
@@ -153,6 +167,8 @@ def _synthesize_with_retries(text: str, voice: str, settings: Settings) -> bytes
                     MAX_TRANSIENT_RETRIES + 1,
                     last_error,
                 )
+                if _is_rate_limit(last_error):
+                    time.sleep(0.5 * (2**attempt))
     raise TTSError(f"speech synthesis failed after retries: {last_error}")
 
 
@@ -296,6 +312,30 @@ def synthesize_scene(
     return _write_audio(out_path, audio)
 
 
+def _narrate_one(
+    index: int,
+    class_name: str,
+    narration: str,
+    out_path: Path,
+    voice: str,
+    settings: Settings,
+) -> tuple[SceneAudio, float]:
+    started = time.monotonic()
+    duration, sentences = synthesize_scene_sentences(
+        narration, out_path, voice, settings
+    )
+    text = sanitize_narration(narration)
+    item = SceneAudio(
+        index=index,
+        class_name=class_name,
+        audio_path=out_path,
+        duration=duration,
+        text=text,
+        sentences=sentences,
+    )
+    return item, time.monotonic() - started
+
+
 def narrate_scenes(
     result: GenerationResult,
     workspace: JobWorkspace,
@@ -304,38 +344,53 @@ def narrate_scenes(
     on_scene: Callable[[SceneAudio], None] | None = None,
     cost: CostTracker | None = None,
 ) -> list[SceneAudio]:
-    """Synthesize every scene's narration in order."""
+    """Synthesize every scene's narration, preserving scene order."""
     voice = voice_for_language(language)
     total = len(result.scenes)
-    logger.info("narrating %d scene(s) with voice %s", total, voice)
+    workers = getattr(settings, "tts_workers", 4)
+    logger.info("narrating %d scene(s) with voice %s (workers=%d)", total, voice, workers)
+
+    if workers <= 1 or total <= 1:
+        results: list[tuple[SceneAudio, float]] = [
+            _narrate_one(
+                index,
+                scene.class_name,
+                scene.narration,
+                workspace.audio_dir / f"{index:02d}_{scene.class_name}.wav",
+                voice,
+                settings,
+            )
+            for index, scene in enumerate(result.scenes, start=1)
+        ]
+    else:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = [
+                executor.submit(
+                    _narrate_one,
+                    index,
+                    scene.class_name,
+                    scene.narration,
+                    workspace.audio_dir / f"{index:02d}_{scene.class_name}.wav",
+                    voice,
+                    settings,
+                )
+                for index, scene in enumerate(result.scenes, start=1)
+            ]
+            results = [future.result() for future in futures]
 
     audio: list[SceneAudio] = []
-    for index, scene in enumerate(result.scenes, start=1):
-        out_path = workspace.audio_dir / f"{index:02d}_{scene.class_name}.wav"
-        started = time.monotonic()
-        duration, sentences = synthesize_scene_sentences(
-            scene.narration, out_path, voice, settings
-        )
-        text = sanitize_narration(scene.narration)
-        item = SceneAudio(
-            index=index,
-            class_name=scene.class_name,
-            audio_path=out_path,
-            duration=duration,
-            text=text,
-            sentences=sentences,
-        )
+    for item, elapsed in results:
         audio.append(item)
         if cost is not None:
-            cost.record_tts(scene.class_name, len(text), voice)
+            cost.record_tts(item.class_name, len(item.text), voice)
         logger.info(
             "[narrate %d/%d] %s  %d chars -> %.2fs audio  %.1fs",
-            index,
+            item.index,
             total,
-            scene.class_name,
-            len(text),
-            duration,
-            time.monotonic() - started,
+            item.class_name,
+            len(item.text),
+            item.duration,
+            elapsed,
         )
         if on_scene is not None:
             on_scene(item)

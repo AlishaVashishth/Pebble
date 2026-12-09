@@ -39,3 +39,8 @@ STRUCTURES (each is a Mobject, add it with self.play(x.intro()) or self.add(x)).
       .intro()  .update(name, value, state="active")  .set_state(name, state)
 
 Every method returns an Animation: play one with self.play(...) or several together with self.play(a, b, c). Kit animations carry their own run_time; pass run_time= to self.play only to override.
+Use ONLY the listed methods of each class. Never invent methods. If a class lacks an operation (e.g. push/pop on HeapViz), show it with set_state using the new array.
+These methods do NOT exist on any class: set_all, set_values, append, push, pop, clear, add_node. Use only methods listed above.
+Every node name, edge pair or key passed to a visual's methods must exactly match one declared when that visual was created. For a copy/clone graph, create a separate GraphViz with its own node names and edge list, and use exactly those names everywhere.
+Never dequeue or pop from an empty QueueViz/StackViz; track the item count first.
+Show at most two structures in one scene unless layout allows more.

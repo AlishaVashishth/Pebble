@@ -348,7 +348,10 @@ def run_pipeline(
             "  Total Cost:   $%.4f USD\n"
             "  Per-Stage Timings:\n"
             + "\n".join(f"    - {k:10s}: {v:.2f}s" for k, v in timings.items()) + "\n"
-            "=================================================================="
+            "==================================================================",
+            total_time,
+            llm_calls,
+            tracker.total_usd,
         )
 
         return PipelineResult(
