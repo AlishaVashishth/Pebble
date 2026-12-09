@@ -173,19 +173,39 @@ class VideoService:
                 self.video_repo.delete_generated_video(db, existing_video)
                 db.commit()
 
-        # 6. Limit: at most 1 queued or running job per user (return existing job)
+        # 6. Limit: at most 1 queued or running job per user
         user_active_job = self.video_repo.get_active_job_for_user(db, user.id)
         if user_active_job:
-            q_pos, elapsed = self.video_repo.get_queue_position_and_elapsed(db, user_active_job)
-            return VideoJobResponse(
-                id=str(user_active_job.id),
-                status=user_active_job.status,
-                stage=user_active_job.stage,
-                queue_position=q_pos,
-                elapsed_seconds=elapsed,
-                video_url=None,
-                error=None,
-            )
+            stale_minutes = get_settings().PEBBLE_JOB_STALE_MINUTES
+            created_at = user_active_job.created_at
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=timezone.utc)
+            age_seconds = (datetime.now(timezone.utc) - created_at).total_seconds()
+            if age_seconds >= stale_minutes * 60:
+                self.video_repo.update_job_status(
+                    db=db,
+                    job_id=user_active_job.id,
+                    status="failed",
+                    stage="failed",
+                    error_code="stale",
+                )
+                db.commit()
+            elif user_active_job.fingerprint == cache_key:
+                q_pos, elapsed = self.video_repo.get_queue_position_and_elapsed(db, user_active_job)
+                return VideoJobResponse(
+                    id=str(user_active_job.id),
+                    status=user_active_job.status,
+                    stage=user_active_job.stage,
+                    queue_position=q_pos,
+                    elapsed_seconds=elapsed,
+                    video_url=None,
+                    error=None,
+                )
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="You already have a video generating. Please wait for it to finish before starting another.",
+                )
 
         # 7. Limit: global queue capacity (10 queued or running across all users -> 503)
         global_active = self.video_repo.count_active_jobs_global(db)

@@ -72,6 +72,18 @@ class Settings(BaseSettings):
         default=30,
         description="Video generation job timeout in minutes",
     )
+    PEBBLE_JOB_STALE_MINUTES: int = Field(
+        default=20,
+        description="Minutes after which an active video job is considered stale",
+    )
+    PROBLEM_FUZZY_AUTO_THRESHOLD: float = Field(
+        default=0.75,
+        description="Minimum pg_trgm similarity score to auto-resolve a problem",
+    )
+    PROBLEM_FUZZY_CLARIFY_THRESHOLD: float = Field(
+        default=0.4,
+        description="Minimum pg_trgm similarity score to ask for clarification",
+    )
 
     INTENT_PROVIDER: str = Field(
         default="off",

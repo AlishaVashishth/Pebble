@@ -35,6 +35,24 @@ CONCEPT_MESSAGE = "Pebble will generate the explanation from your description."
 USER_CODE_MESSAGE = "Pebble will explain the algorithm behind your code."
 
 
+def _map_intent(raw_intent: str) -> str:
+    """Map intent_service output names to ask_service flow categories."""
+    s = (raw_intent or "").strip().lower()
+    if s in (
+        "repo_question",
+        "repo question",
+        "described_problem",
+        "described problem",
+        "dsa_problem",
+    ):
+        return "dsa_problem"
+    if s in ("topic_request", "topic request", "algorithm_concept"):
+        return "algorithm_concept"
+    if s in ("out_of_scope", "out of scope", "off_topic"):
+        return "off_topic"
+    return s
+
+
 class AskService:
     """Service handling /ask queries and optional history persistence."""
 
@@ -352,9 +370,10 @@ class AskService:
             classification = self.intent_service.classify(text)
             if classification is not None:
                 effective_lang = classification.programming_language or programming_language
+                intent = _map_intent(classification.intent)
 
-                if classification.intent in ("chitchat", "off_topic"):
-                    status_str = "chitchat" if classification.intent == "chitchat" else "out_of_scope"
+                if intent in ("chitchat", "off_topic"):
+                    status_str = "chitchat" if intent == "chitchat" else "out_of_scope"
                     response = AskResponse(
                         status=status_str,
                         message=classification.reply,
@@ -365,7 +384,7 @@ class AskService:
                         self._safe_save_history(db, user, text, status_str, None, effective_lang)
                     return response
 
-                if classification.intent == "dsa_problem":
+                if intent == "dsa_problem":
                     clean_title = classification.clean_title or query
                     clean_res = self.problem_service.resolve_problem(
                         db=db, q=clean_title, language=effective_lang
@@ -456,7 +475,7 @@ class AskService:
                         )
                         return self._finalize_response(db, user, text, response, None, effective_lang, background_tasks)
 
-                if classification.intent == "algorithm_concept":
+                if intent == "algorithm_concept":
                     c_text = (classification.clean_title or text)[:300]
                     v_req = CreateVideoJobRequest(
                         text=c_text,
@@ -546,9 +565,10 @@ class AskService:
             classification = self.intent_service.classify(text)
             if classification is not None:
                 effective_lang = classification.programming_language or programming_language
+                intent = _map_intent(classification.intent)
 
-                if classification.intent in ("chitchat", "off_topic"):
-                    status_str = "chitchat" if classification.intent == "chitchat" else "out_of_scope"
+                if intent in ("chitchat", "off_topic"):
+                    status_str = "chitchat" if intent == "chitchat" else "out_of_scope"
                     response = AskResponse(
                         status=status_str,
                         message=classification.reply,
@@ -559,7 +579,7 @@ class AskService:
                         self._safe_save_history(db, user, text, status_str, None, effective_lang)
                     return response
 
-                if classification.intent == "dsa_problem" and classification.clean_title:
+                if intent == "dsa_problem" and classification.clean_title:
                     clean_res = self.problem_service.resolve_problem(
                         db=db, q=classification.clean_title, language=effective_lang
                     )
@@ -622,7 +642,7 @@ class AskService:
                         return self._finalize_response(db, user, text, response, prob_info.id, effective_lang, background_tasks)
 
                 # algorithm_concept or unresolved dsa_problem
-                if classification.intent in ("algorithm_concept", "dsa_problem"):
+                if intent in ("algorithm_concept", "dsa_problem"):
                     c_title = (classification.clean_title or text)[:300]
                     v_req = CreateVideoJobRequest(
                         text=c_title,
@@ -653,12 +673,16 @@ class AskService:
                 can_generate=False,
             )
 
-        # Matches DSA keyword: check if it's clarify (several weak matches) or concept
-        if (
-            resolve_result.candidates
-            and len(resolve_result.candidates) >= 2
-            and resolve_result.candidates[0].score >= 0.25
+        # Matches DSA keyword: check if it's clarify (fuzzy score in [0.4, 0.75) or weak multi-match)
+        clarify_threshold = settings.PROBLEM_FUZZY_CLARIFY_THRESHOLD
+        if resolve_result.candidates and (
+            resolve_result.candidates[0].score >= clarify_threshold
+            or (
+                len(resolve_result.candidates) >= 2
+                and resolve_result.candidates[0].score >= 0.25
+            )
         ):
+            top_title = resolve_result.candidates[0].problem.title
             candidates = [
                 CandidateInfo(
                     id=c.problem.id,
@@ -667,9 +691,14 @@ class AskService:
                 )
                 for c in resolve_result.candidates[:3]
             ]
+            clarify_msg = (
+                f"Did you mean '{top_title}'? Please clarify or select a candidate."
+                if resolve_result.candidates[0].score >= clarify_threshold
+                else "Multiple matching problems found. Please clarify your request or select a candidate."
+            )
             response = AskResponse(
                 status="clarify",
-                message="Multiple matching problems found. Please clarify your request or select a candidate.",
+                message=clarify_msg,
                 candidates=candidates,
                 available_languages=[],
                 can_generate=False,

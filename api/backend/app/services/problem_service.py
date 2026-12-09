@@ -5,6 +5,7 @@ import uuid
 from typing import List, Optional
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
+from backend.app.config import get_settings
 from backend.app.core.language import languages_match, normalize_language
 from backend.app.models.problem import Problem
 from backend.app.models.solution import Solution
@@ -96,7 +97,8 @@ class ProblemService:
                 for prob, score in trgm_matches
             ]
 
-            if candidates_list and candidates_list[0].score >= 0.4:
+            auto_threshold = get_settings().PROBLEM_FUZZY_AUTO_THRESHOLD
+            if candidates_list and candidates_list[0].score >= auto_threshold:
                 matched_problem = trgm_matches[0][0]
 
         # If not resolved (best score < 0.4 or no candidates)
