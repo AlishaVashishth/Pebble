@@ -26,6 +26,7 @@ export const Robot: React.FC<RobotProps> = ({
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const shadowRef = useRef<HTMLDivElement | null>(null);
+  const pointerPosRef = useRef({ x: 0, y: 0, active: false });
 
   const propsRef = useRef({
     clientX,
@@ -158,14 +159,14 @@ export const Robot: React.FC<RobotProps> = ({
     const faceMesh = new THREE.Mesh(faceGeom, faceMaterial);
     headGroup.add(faceMesh);
 
-    // Max tracking angles: yaw ~54°, pitch ~26°
-    const maxYaw = 0.94;
-    const maxPitch = 0.46;
+    // Max tracking angles: yaw ±18°, pitch ±12°
+    const maxYaw = THREE.MathUtils.degToRad(18);
+    const maxPitch = THREE.MathUtils.degToRad(12);
+    const dampingK = 9.0;
+    const maxAngularSpeed = THREE.MathUtils.degToRad(120);
 
     let currentYaw = 0;
     let currentPitch = 0;
-    let yawVel = 0;
-    let pitchVel = 0;
 
     // Intro rise animation
     let introProgress = 0;
@@ -258,6 +259,27 @@ export const Robot: React.FC<RobotProps> = ({
     window.addEventListener('resize', updateRect);
     window.addEventListener('scroll', updateRect, { passive: true });
 
+    const handlePointerMove = (e: PointerEvent) => {
+      pointerPosRef.current.x = e.clientX;
+      pointerPosRef.current.y = e.clientY;
+      pointerPosRef.current.active = true;
+    };
+
+    const handlePointerLeave = () => {
+      pointerPosRef.current.active = false;
+    };
+
+    const handleMouseOut = (e: MouseEvent) => {
+      if (!e.relatedTarget) {
+        pointerPosRef.current.active = false;
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.addEventListener('pointerleave', handlePointerLeave, { passive: true });
+    document.addEventListener('mouseout', handleMouseOut, { passive: true });
+    window.addEventListener('blur', handlePointerLeave);
+
     // State trackers to skip redundant work
     let lastEyeShiftX = -9999;
     let lastEyeShiftY = -9999;
@@ -339,53 +361,54 @@ export const Robot: React.FC<RobotProps> = ({
       const halfH = (window.innerHeight || 1) * 0.5;
 
       const livePointer = getPointer();
-      const currentClientX = livePointer.clientX;
-      const currentClientY = livePointer.clientY;
       const currentlyIdle = livePointer.isIdle;
-
-      const dx = Math.max(-1, Math.min(1, (currentClientX - robotCenterX) / halfW));
-      const dy = Math.max(-1, Math.min(1, (currentClientY - robotCenterY) / halfH));
+      const pointerActive = pointerPosRef.current.active;
+      const currentClientX = pointerActive ? pointerPosRef.current.x : -9999;
+      const currentClientY = pointerActive ? pointerPosRef.current.y : -9999;
 
       let targetYaw = 0;
       let targetPitch = 0;
 
-      if (!currentlyIdle) {
+      if (pointerActive && !currentlyIdle) {
+        const dx = Math.max(-1, Math.min(1, (pointerPosRef.current.x - robotCenterX) / halfW));
+        const dy = Math.max(-1, Math.min(1, (pointerPosRef.current.y - robotCenterY) / halfH));
         // Pointer right (dx > 0) -> looks right
         targetYaw = dx * maxYaw;
         // Pointer down (dy > 0) -> looks down
         targetPitch = dy * maxPitch;
       }
 
-      // 4. Spring physics for head rotation
-      const stiffness = 85.0;
-      const damping = 0.82;
+      // 4. Frame-rate-independent critically damped tracking with angular speed cap
+      const dampAlpha = 1 - Math.exp(-delta * dampingK);
+      const maxStep = maxAngularSpeed * delta;
 
       const yawDiff = targetYaw - currentYaw;
-      const pitchDiff = targetPitch - currentPitch;
-
-      if (Math.abs(yawDiff) < 0.0001 && Math.abs(yawVel) < 0.0001) {
+      if (Math.abs(yawDiff) < 0.0001) {
         currentYaw = targetYaw;
-        yawVel = 0;
       } else {
-        const yawForce = yawDiff * stiffness;
-        yawVel = (yawVel + yawForce * delta) * damping;
-        currentYaw += yawVel * delta;
+        let yawStep = yawDiff * dampAlpha;
+        if (Math.abs(yawStep) > maxStep) {
+          yawStep = Math.sign(yawStep) * maxStep;
+        }
+        currentYaw += yawStep;
       }
 
-      if (Math.abs(pitchDiff) < 0.0001 && Math.abs(pitchVel) < 0.0001) {
+      const pitchDiff = targetPitch - currentPitch;
+      if (Math.abs(pitchDiff) < 0.0001) {
         currentPitch = targetPitch;
-        pitchVel = 0;
       } else {
-        const pitchForce = pitchDiff * stiffness;
-        pitchVel = (pitchVel + pitchForce * delta) * damping;
-        currentPitch += pitchVel * delta;
+        let pitchStep = pitchDiff * dampAlpha;
+        if (Math.abs(pitchStep) > maxStep) {
+          pitchStep = Math.sign(pitchStep) * maxStep;
+        }
+        currentPitch += pitchStep;
       }
 
       headGroup.rotation.y = currentYaw;
       headGroup.rotation.x = currentPitch;
 
-      headGroup.position.x = dx * 0.12;
-      headGroup.position.y = effectiveY - dy * 0.08;
+      headGroup.position.x = (currentYaw / maxYaw) * 0.12;
+      headGroup.position.y = effectiveY - (currentPitch / maxPitch) * 0.08;
       headGroup.scale.set(introScale, introScale, introScale);
 
       // 5. Eye Blink Logic
@@ -549,6 +572,10 @@ export const Robot: React.FC<RobotProps> = ({
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('resize', updateRect);
       window.removeEventListener('scroll', updateRect);
+      window.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerleave', handlePointerLeave);
+      document.removeEventListener('mouseout', handleMouseOut);
+      window.removeEventListener('blur', handlePointerLeave);
       if (renderer.domElement && container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }

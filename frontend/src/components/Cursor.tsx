@@ -23,6 +23,11 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
       ? explicitHoverType
       : delegatedHover;
 
+  const activeHoverRef = useRef<string | null>(activeHover);
+  useEffect(() => {
+    activeHoverRef.current = activeHover;
+  }, [activeHover]);
+
   useEffect(() => {
     // Only show custom cursor on fine/mouse pointer devices
     const isFine =
@@ -35,11 +40,17 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
     let ringY = -100;
     let hasMoved = false;
     let animId: number;
+    let lastTime = performance.now();
+    const ringFollowRate = 25;
 
-    const loop = () => {
+    const loop = (now: number) => {
+      const dt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
+      lastTime = now;
+
       const pointer = getPointer();
       const targetX = pointer.clientX;
       const targetY = pointer.clientY;
+      const currentHover = activeHoverRef.current;
 
       if (!hasMoved && targetX > 0 && targetY > 0) {
         hasMoved = true;
@@ -50,17 +61,18 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
       if (hasMoved) {
         // Ultra-low latency: Dot follows instantaneously with 0 delay
         if (dotRef.current) {
-          dotRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%)`;
-          dotRef.current.style.opacity = activeHover === 'input' ? '0.25' : '1';
+          dotRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate3d(-50%, -50%, 0)`;
+          dotRef.current.style.opacity = currentHover === 'input' ? '0.25' : '1';
         }
 
-        // Snappy lerp for ring (0.35 per frame for responsive tracking without jitter)
-        ringX += (targetX - ringX) * 0.35;
-        ringY += (targetY - ringY) * 0.35;
+        // Delta-time based lerp for ring (~0.34 per frame at 60Hz, consistent on 60Hz/120Hz)
+        const alpha = 1 - Math.exp(-dt * ringFollowRate);
+        ringX += (targetX - ringX) * alpha;
+        ringY += (targetY - ringY) * alpha;
 
         if (ringRef.current) {
-          ringRef.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%)`;
-          ringRef.current.style.opacity = activeHover === 'input' ? '0.25' : '1';
+          ringRef.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate3d(-50%, -50%, 0)`;
+          ringRef.current.style.opacity = currentHover === 'input' ? '0.25' : '1';
         }
       }
 
@@ -72,7 +84,7 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
     return () => {
       cancelAnimationFrame(animId);
     };
-  }, [activeHover]);
+  }, []);
 
   const isInput = activeHover === 'input';
   const isExpanded = activeHover !== null && !isInput;
