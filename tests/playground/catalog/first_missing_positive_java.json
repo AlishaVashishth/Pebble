@@ -1,0 +1,13 @@
+{
+  "id": "first_missing_positive_java",
+  "category": "sorting_binary_search",
+  "mode": "code",
+  "language": "java",
+  "code": "public class Main {\n    public static int firstMissingPositive(int[] nums) {\n        int n = nums.length;\n        for (int i = 0; i < n; i++) {\n            while (nums[i] > 0 && nums[i] <= n && nums[nums[i] - 1] != nums[i]) {\n                int idx = nums[i] - 1;\n                int tmp = nums[i]; nums[i] = nums[idx]; nums[idx] = tmp;\n            }\n        }\n        for (int i = 0; i < n; i++) {\n            if (nums[i] != i + 1) return i + 1;\n        }\n        return n + 1;\n    }\n    public static void main(String[] args) {\n        int[] nums = {3, 4, -1, 1};\n        System.out.println(firstMissingPositive(nums));\n    }\n}\n",
+  "sampleInput": "[3,4,-1,1]",
+  "expectedPanels": [
+    "panel-array"
+  ],
+  "expectedOutput": "2",
+  "expectedChip": "Two Pointers"
+}

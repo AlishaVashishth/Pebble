@@ -1,0 +1,13 @@
+{
+  "id": "moving_average_queue_py",
+  "category": "queue",
+  "mode": "code",
+  "language": "python",
+  "code": "from collections import deque\ndef moving_avg(nums, size):\n    q = deque()\n    total = 0\n    avgs = []\n    for x in nums:\n        q.append(x)\n        total += x\n        if len(q) > size:\n            total -= q.popleft()\n        avgs.append(round(total / len(q), 2))\n    return avgs\nprint(moving_avg([1, 10, 3, 5], 3))\n",
+  "sampleInput": "[1,10,3,5], 3",
+  "expectedPanels": [
+    "panel-queue"
+  ],
+  "expectedOutput": "[1.0, 5.5, 4.67, 6.0]",
+  "expectedChip": "BFS Queue"
+}

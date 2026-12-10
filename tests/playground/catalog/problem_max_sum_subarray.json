@@ -1,0 +1,14 @@
+{
+  "id": "problem_max_sum_subarray",
+  "category": "problem_mode",
+  "mode": "problem",
+  "language": "python",
+  "statement": "Maximum Sum Subarray of size k.",
+  "code": "def max_sum(nums, k):\n    window_sum = sum(nums[:k])\n    best = window_sum\n    for i in range(k, len(nums)):\n        window_sum += nums[i] - nums[i - k]\n        if window_sum > best:\n            best = window_sum\n    return best\nprint(max_sum([2, 1, 5, 1, 3, 2], 3))\n",
+  "sampleInput": "nums = [2,1,5,1,3,2], k = 3",
+  "expectedPanels": [
+    "panel-array"
+  ],
+  "expectedOutput": "9",
+  "expectedChip": "Sliding Window"
+}

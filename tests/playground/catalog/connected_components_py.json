@@ -1,0 +1,14 @@
+{
+  "id": "connected_components_py",
+  "category": "graphs",
+  "mode": "code",
+  "language": "python",
+  "code": "from collections import deque\ndef count_components(g):\n    visited = set()\n    count = 0\n    for start in g:\n        if start not in visited:\n            count += 1\n            q = deque([start])\n            visited.add(start)\n            while q:\n                u = q.popleft()\n                for v in g[u]:\n                    if v not in visited:\n                        visited.add(v)\n                        q.append(v)\n    return count\ng = {0: [1], 1: [0], 2: [3], 3: [2], 4: []}\nprint(count_components(g))\n",
+  "sampleInput": "{0:[1],1:[0],2:[3],3:[2],4:[]}",
+  "expectedPanels": [
+    "panel-graph",
+    "panel-queue"
+  ],
+  "expectedOutput": "3",
+  "expectedChip": "BFS on a graph"
+}

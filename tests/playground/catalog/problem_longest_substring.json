@@ -1,0 +1,15 @@
+{
+  "id": "problem_longest_substring",
+  "category": "problem_mode",
+  "mode": "problem",
+  "language": "python",
+  "statement": "Longest Substring Without Repeating Characters.",
+  "code": "def length_of_longest_substring(s):\n    seen = {}\n    left = 0\n    best = 0\n    for right, c in enumerate(s):\n        if c in seen and seen[c] >= left:\n            left = seen[c] + 1\n        seen[c] = right\n        best = max(best, right - left + 1)\n    return best\nprint(length_of_longest_substring('abcabcbb'))\n",
+  "sampleInput": "s = 'abcabcbb'",
+  "expectedPanels": [
+    "panel-string",
+    "panel-hashmap"
+  ],
+  "expectedOutput": "3",
+  "expectedChip": "Sliding Window"
+}

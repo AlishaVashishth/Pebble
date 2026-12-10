@@ -1,0 +1,10 @@
+{
+  "id": "power_recursion_py",
+  "category": "recursion",
+  "language": "python",
+  "mode": "code",
+  "expectedPatternChip": "Recursion",
+  "expectedPanels": ["panel-callStack"],
+  "expectedOutput": "16",
+  "code": "def power(x, n):\n    if n == 0:\n        return 1\n    half = power(x, n // 2)\n    if n % 2 == 0:\n        return half * half\n    return x * half * half\n\nres = power(2, 4)\nprint(res)"
+}

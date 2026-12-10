@@ -1,0 +1,14 @@
+{
+  "id": "tree_height_py",
+  "category": "trees",
+  "mode": "code",
+  "language": "python",
+  "code": "class Node:\n    def __init__(self, val, left=None, right=None):\n        self.val = val; self.left = left; self.right = right\ndef height(node):\n    if not node: return 0\n    return 1 + max(height(node.left), height(node.right))\nroot = Node(1, Node(2, Node(4)), Node(3))\nprint(height(root))\n",
+  "sampleInput": "[1,2,3,4]",
+  "expectedPanels": [
+    "panel-tree",
+    "panel-callStack"
+  ],
+  "expectedOutput": "3",
+  "expectedChip": "DFS (recursion)"
+}

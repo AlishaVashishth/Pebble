@@ -13,7 +13,8 @@ import { useAuthModal } from './hooks/useAuthModal.ts';
 import { AuthModal } from './components/Auth/AuthModal.tsx';
 import { useAppRoute } from './hooks/useAppRoute.ts';
 import { HomePage } from './components/Home/HomePage.tsx';
-import { PlaygroundPage } from './components/Playground/PlaygroundPage.tsx';
+import { PlaygroundView } from './features/playground/PlaygroundView.tsx';
+import { VisualGallery } from './features/playground/visuals/VisualGallery.tsx';
 import { getSavedSession, AuthUser } from './lib/auth.ts';
 
 export default function App() {
@@ -84,34 +85,28 @@ export default function App() {
       <Cursor />
 
       {/* Route Switcher: Only ONE page mounted at any time to free GPU/CPU */}
-      <AnimatePresence mode="wait">
-        {route === 'home' ? (
-          <motion.div
-            key="home-page-view"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-0 z-30"
-          >
-            <HomePage
-              onLogout={handleLogout}
-              onGoToLanding={() => navigate('landing')}
-              onGoToPlayground={handleOpenPlayground}
-            />
-          </motion.div>
-        ) : route === 'playground' ? (
-          <motion.div
-            key="playground-page-view"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-            className="fixed inset-0 z-30"
-          >
-            <PlaygroundPage onGoBack={() => navigate('home')} />
-          </motion.div>
-        ) : (
+      {route === 'home' ? (
+        <div key="home-page-view" className="fixed inset-0 z-30">
+          <HomePage
+            onLogout={handleLogout}
+            onGoToLanding={() => navigate('landing')}
+            onGoToPlayground={handleOpenPlayground}
+          />
+        </div>
+      ) : route === 'playground-gallery' && import.meta.env.DEV ? (
+        <div key="playground-gallery-view" className="relative z-30">
+          <VisualGallery onGoBack={() => navigate('playground')} />
+        </div>
+      ) : route === 'playground' ? (
+        <div key="playground-page-view" className="fixed inset-0 z-30">
+          <PlaygroundView
+            onGoBack={() => navigate('home')}
+            onGoToLanding={() => navigate('landing')}
+            onLogout={handleLogout}
+          />
+        </div>
+      ) : (
+        <AnimatePresence mode="wait">
           <motion.div
             key="landing-page-view"
             initial={{ opacity: 0 }}
@@ -218,8 +213,8 @@ export default function App() {
               isIdle={pointer.isIdle}
             />
           </motion.div>
-        )}
-      </AnimatePresence>
+        </AnimatePresence>
+      )}
 
       {/* Intro Animation Styles */}
       <style>{`
