@@ -1,46 +1,48 @@
 VISUAL KIT (pre-built and already available in your script; never import or redefine anything from it)
 
-STATES (use these strings everywhere): "default" (calm blue-grey), "active" (amber: what is being looked at right now), "good" (green: found / done / correct), "bad" (red: rejected / error / bug), "dim" (faded: finished or ignored).
-CONSTANTS: STAGE, LEFT_LANE, RIGHT_LANE (positions); T_FAST=0.4, T_STEP=0.7, T_SLOW=1.1 (seconds, for run_time of your own animations); colors C_TEXT, C_MUTED, C_ACCENT, C_ACTIVE, C_GOOD, C_BAD, C_BG (only for raw Manim objects).
-LAYOUT ZONES (the kit enforces them, you only pick the lane): title at the top, step tag top right, stage in the middle band, chip row below the stage, caption band at the bottom with room for two wrapped lines, legend in the caption band's right corner. A structure can never enter the chip or caption band, and two structures never share the stage: the first one keeps STAGE, the second is moved to RIGHT_LANE and fitted to max_width=5.4. Forgetting at= therefore cannot overlap anything.
+STATES (use these strings everywhere): "default" (calm blue-grey: not touched yet), "active" (amber: what we are looking at right now), "good" (green: found / done / correct), "bad" (red: rejected / wrong / bug), "dim" (faded: finished or not needed).
+CONSTANTS (already defined, ready to use, never create them yourself): positions STAGE, LEFT_LANE, RIGHT_LANE; run_time values T_FAST, T_STEP, T_SLOW (about 0.4, 0.7 and 1.1 seconds); colours C_TEXT, C_MUTED, C_ACCENT, C_ACTIVE, C_GOOD, C_BAD, C_BG (only for raw Manim objects).
+LAYOUT ZONES (the kit enforces them; you only pick the lane): title at the top, stage in the middle band, chip row below the stage, caption band at the bottom. A structure never enters the chip or caption band, and two structures never share the stage: the first keeps STAGE, the second is moved to RIGHT_LANE and fitted to max_width=5.4. Main structure: STAGE (alone, max_width=8.4) or LEFT_LANE (with a helper, max_width=5.4). Helper structure: RIGHT_LANE (max_width=5.4).
 
 SCENE HELPERS (call with self; each plays its own animation):
-  show_title(self, text)                       title at the top with an accent underline; one per scene, nothing else goes at the top
+  beat(self, caption)                          shows the caption of the sentence being spoken; one call per narration sentence, in order; the caption is the sentence word for word (at most 65 characters)
+  show_title(self, text)                       exists but is NOT used (it animates at every cut)
   title_card(self, title, subtitle=None)       opening card, scene 1 only
-  beat(self, caption)                          show the caption of the current spoken sentence at the right moment; one call per narration sentence, in order
-  set_caption(self, text)                      one-line caption at the bottom, crossfades the previous caption; use it only when the scene has no beats; at most 70 characters, plain words, no code
-  show_legend(self)                            colour legend in the caption band's right corner (first scene that shows coloured states)
-  step_tag(self, n, total)                     "Step n of total" tag, top right
-  result_cards(self, answer, time, space)      closing scene: three cards (Answer, Time, Space), strings such as "[0, 1]", "O(n)", "O(n)"
-  compare_panels(self, left_title, right_title, left_state="bad", right_state="good") -> (left_at, right_at)   two framed half-stage panels; build structures with at=left_at / at=right_at, max_width=5.4
+  set_caption(self, text)                      one-line caption; only for a scene with no beat calls (for example a fallback); at most 65 characters, plain words, no code
+  result_cards(self, answer, time, space)      closing scene: three cards (Answer, Time, Space), short strings such as "6", "O(n)", "O(log n)"
+  compare_panels(self, left_title, right_title, left_state="bad", right_state="good") -> (left_at, right_at)   two framed half-stage panels for the bug-and-fix scene only; build structures with at=left_at / at=right_at, max_width=5.4
+  step_tag(self, n, total) and show_legend(self) exist but are NOT used in these videos (they add clutter; colours are explained in the narration).
 
-STRUCTURES (each is a Mobject, add it with self.play(x.intro()) or self.add(x)). Common constructor args: at=STAGE, max_width=None, max_height=None (auto-fit by default, and always fitted inside the stage band). Common method: .intro(fast=False) -> Animation (fast=True fades in over 0.3s; use fast=True whenever a structure that already appeared in an earlier scene appears again, so scenes feel continuous and keep the same size and position).
-  ArrayViz(values, label=None, show_index=True)
-           optional states=["default", "good", ...] builds the array already in that state, so a scene can start where the last one ended
-      .append(v)  .pop(index=-1)  .set_state(i_or_list, state)  .set_all(state)  .set_value(i, v)  .swap(i, j)
-      .pointer(name, i, state="active", level=0) -> Pointer      (sits under cell i with a large label such as "i", "left", "right"; give pointers that share a cell different levels 0, 1, 2)
-           Pointer: .intro()  .to(i)  .hide()          (all return an Animation; .to() slides, it never teleports)
-      .window(l, r, state="active") -> Window mobject (play FadeIn(win));  .move_window(win, l, r) -> Animation
+STRUCTURES (each is a Mobject). Common constructor args: at=STAGE, max_width=None, max_height=None (always fitted inside the stage band).
+The FIRST time a structure ever appears in the video, use self.play(x.intro(), run_time=T_SLOW). In every later scene rebuild it in its current state and use self.add(x) before the first beat, so it is simply there, with no animation.
+  ArrayViz(values, label=None, show_index=True, states=None)
+           states=["default", "good", ...] builds the array already in that state, so a scene can start where the last one ended
+      .set_state(i_or_list, state)  .set_value(i, v)  .swap(i, j)  .append(v)  .pop(index=-1)  .set_all(state)
+      .pointer(name, i, state="active", level=0) -> Pointer      (sits under cell i with a short label such as "i", "left", "right"; pointers sharing a cell get different levels 0, 1, 2)
+           Pointer: .intro()  .to(i)  .hide()          (all return an Animation; .to() slides smoothly)
+      .window(l, r, state="active") -> Window mobject (show it with self.play(FadeIn(win), run_time=T_FAST));  .move_window(win, l, r) -> Animation
   MapViz(title, show_values=True, max_rows=6, items=())
-           optional items=[("2", 0), ("7", 1)] rebuilds the keys the map should already hold; an empty map shows a friendly empty slot
+           items=[("2", 0), ("7", 1)] rebuilds the keys the map already holds; keys are strings
       .put(k, v=None)  .hit(k)  .miss(label)  .remove(k)  .set_state(k, state)
-  StackViz(title, items=(), capacity=6)     .push(v)  .pop()  .peek()  .append(v)      (push drops in from above, pop lifts out; an empty stack shows an empty slot)
-  QueueViz(title, items=(), deque=False)    .enqueue(v)  .dequeue()  .push(v)  .pop()  .append(v)      (deque only: .push_front(v)  .pop_back()  .popleft()  .appendleft(v))
+  StackViz(title, items=(), capacity=6)     .push(v)  .pop()  .peek()        (push drops in from above, pop lifts out)
+  QueueViz(title, items=(), deque=False)    .enqueue(v)  .dequeue()          (deque=True also allows .push_front(v)  .pop_back()  .popleft()  .appendleft(v))
   LinkedListViz(values)   .set_state(i, state)  .pointer(name, i, state="active", level=0)  .relink(i, j) (arrow from node i to node j; j=None means null)  .remove(i)  .insert_after(i, v)
   TreeViz(level_order)    LeetCode level-order list, None for a missing child, e.g. [3, 9, 20, None, None, 15, 7]
-      .set_state(i, state)  .set_edge(i, j, state) (parent i, child j)  .annotate(i, text, state="default")
+      .set_state(i, state)  .set_edge(i, j, state) (parent i, child j)   i is ONE integer position in level_order, never a list; a None position has no node and cannot be coloured  .annotate(i, text, state="default") (small label beside node i, such as "3 nodes" or "height 2"; calling again replaces it)
   GraphViz(labels, edges, directed=False, layout="circle", positions=None)     edges are (a, b) or (a, b, weight)
       .set_node(label, state)  .set_edge(a, b, state)  .tag(label, text) (small text under a node such as a distance; calling again replaces it)
   GridViz(rows, row_labels=None, col_labels=None)     rows is a list of lists
       .set_state((r, c) or a list of them, state)  .set_value((r, c), v)  .link(src, dst) (dependency arrow)  .unlink()
-  BarsViz(values)         .set_state(i_or_list, state)  .swap(i, j)
+  BarsViz(values)         .set_state(i_or_list, state)  .swap(i, j)        (only for problems ABOUT heights or sorting values, never as a decorative growth chart)
   HeapViz(values, mode="min")    tree and array shown together      .set_state(i, state)  .swap(i, j)
-  StatePanel(items: dict, side="bottom")    variables as chips like "need = 7"; side is "bottom" (a row in the chip row), "left" or "right" (a column)
+  StatePanel(items: dict, side="bottom")    chips like "need = 7"; side "bottom" (a row in the chip row), "left" or "right"
       .intro()  .update(name, value, state="active")  .set_state(name, state)
+           Chip names are plain words ("nodes counted", "left height"), at most 3 chips, each created with its real starting value; update only names you created.
 
-Every method returns an Animation: play one with self.play(...) or several together with self.play(a, b, c). Kit animations carry their own run_time; pass run_time= to self.play only to override.
-Use ONLY the listed methods of each class. Never invent methods. If a class lacks an operation (e.g. push/pop on HeapViz), show it with set_state using the new array.
-These methods do NOT exist on any class: set_all, set_values, append, push, pop, clear, add_node. Use only methods listed above.
-Every node name, edge pair or key passed to a visual's methods must exactly match one declared when that visual was created. For a copy/clone graph, create a separate GraphViz with its own node names and edge list, and use exactly those names everywhere.
-Never dequeue or pop from an empty QueueViz/StackViz; track the item count first.
-Show at most two structures in one scene unless layout allows more.
+RULES FOR USING THE KIT
+- Every method returns an Animation: play one with self.play(x, run_time=...) or several together with self.play(a, b, c, run_time=...). Always pass run_time so the beat stays inside its 2-second budget.
+- Use ONLY the methods listed for each class; never invent methods (for example get_cell, highlight, add_node, set_values, clear do not exist). If a class lacks an operation (for example push or pop on HeapViz), show it with set_state on the new state.
+- Prefer the primary names: StackViz.push/pop, QueueViz.enqueue/dequeue, ArrayViz.set_state. To recolour a whole array pass a list of all indices to set_state.
+- Every node name, edge pair, index or key passed to a method must exactly match one that exists in that structure at that moment. In a tree, use examples whose None entries come only at the end of the level-order list whenever the problem allows it.
+- Never dequeue or pop from an empty QueueViz or StackViz; track the item count in your trace.
+- At most two structures plus one StatePanel in a scene.
