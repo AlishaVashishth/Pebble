@@ -159,34 +159,22 @@ export const footerContent = {
   },
   columns: [
     {
-     
       title: 'Explore',
       links: [
         { label: 'Explore', href: '#world', isAnchor: true },
         { label: 'Features', href: '#features', isAnchor: true },
-        // BEFORE: { label: 'About Us', href: '#hi', isAnchor: true },
         { label: 'About Us', href: '#about', isAnchor: false },
-      ],
-    },
-    {
-      title: 'Learn',
-      links: [
-        { label: 'Two Pointers', href: '#', isAnchor: false },
-        { label: 'Binary Search', href: '#', isAnchor: false },
-        { label: 'Tree Traversal', href: '#', isAnchor: false },
-        { label: 'Dynamic Programming', href: '#', isAnchor: false },
       ],
     },
     {
       title: 'Connect',
       links: [
+        { label: 'Email support', href: 'mailto:hello@pebble.dev', icon: 'mail' },
         { label: 'GitHub', href: 'https://github.com', icon: 'github' },
-        { label: 'X (Twitter)', href: 'https://twitter.com', icon: 'x' },
-        { label: 'LinkedIn', href: 'https://linkedin.com', icon: 'linkedin' },
-        { label: 'Email', href: 'mailto:hello@pebble.dev', icon: 'mail' },
+        { label: 'Report an issue', href: '#about', isAnchor: false },
       ],
     },
-  ] as FooterColumn[],
+  ], 
   bottom: {
     copyright: `© ${new Date().getFullYear()} pebble. All rights reserved.`,
     legal: [
@@ -205,10 +193,48 @@ export const quoteSectionContent = {
     'Every problem comes with a step-by-step animation, a plain-English explanation, and your own code running line by line, so you understand why it works, not just what the answer is.',
   attribution: '- pebble learners',
 };
+export interface HowItWorksCapability {
+  icon: 'code' | 'message' | 'file' | 'clock';
+  title: string;
+  description: string;
+}
 
-export const howItWorksContent = {
+export const howItWorksContent: {
+  titleBefore: string;
+  titleAccent: string;
+  capabilities: HowItWorksCapability[];
+  steps: { number: string; title: string; description: string }[];
+  cta: string;
+  ctaLoggedIn: string;
+} = {
   titleBefore: 'How to',
   titleAccent: 'Visualize',
+  // capabilities: [
+  //   {
+  //     icon: 'code',
+  //     title: 'Paste your code',
+  //     description:
+  //       'Drop in any function or full solution and get a step-by-step animated video of how it runs.',
+  //   },
+  //   {
+  //     icon: 'message',
+  //     title: 'Ask about any topic',
+  //     description:
+  //       "Type something like 'explain linked lists' and a short video lesson is generated for you.",
+  //   },
+  //   {
+  //     icon: 'file',
+  //     title: 'Paste a problem statement',
+  //     description:
+  //       'Get a visual walkthrough of the approach, from brute force to the optimal solution.',
+  //   },
+  //   {
+  //     icon: 'clock',
+  //     title: 'Understand complexity',
+  //     description:
+  //       'See why it is O(n) or O(log n) as the video plays, with the reasoning explained in plain English.',
+  //   },
+  // ],
   steps: [
     {
       number: '01',
@@ -231,6 +257,23 @@ export const howItWorksContent = {
   ],
   cta: 'Start Visualizing',
   ctaLoggedIn: 'Open chatbot',
+};
+
+export const readyToLearnContent = {
+  label: 'ASK ANYTHING',
+  subtitle:
+    'Follow every step, pointer, and call stack in motion so tricky algorithms click on the first try.',
+  questions: [
+    'Explain linked list',
+    'What is the time complexity of a queue?',
+    'Why is binary search O(log n)?',
+    "Stack vs queue: what's the difference?",
+    'How does BFS differ from DFS?',
+    'Explain recursion with an example',
+    'When should I use dynamic programming?',
+    'What is a hash collision?',
+    'How do two pointers work?',
+  ],
 };
 
 export const authContent = {

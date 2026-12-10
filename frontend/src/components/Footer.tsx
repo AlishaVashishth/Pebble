@@ -162,8 +162,8 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
           </div>
 
-          {/* Right Column (3 Staggered Link Columns) */}
-          <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-3 gap-8">
+          {/* Right Column (2 Staggered Link Columns) */}
+          <div className="lg:col-span-6 grid grid-cols-2 gap-8 sm:gap-12 lg:pl-12">
             {footerContent.columns.map((col, colIdx) => (
               <motion.div
                 key={col.title}
