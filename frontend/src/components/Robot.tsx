@@ -33,6 +33,12 @@ export const Robot: React.FC<RobotProps> = ({
     isIdle,
   });
 
+  const pointerRef = useRef({
+    x: 0,
+    y: 0,
+    active: false,
+  });
+
   useEffect(() => {
     propsRef.current = {
       clientX,
@@ -158,14 +164,16 @@ export const Robot: React.FC<RobotProps> = ({
     const faceMesh = new THREE.Mesh(faceGeom, faceMaterial);
     headGroup.add(faceMesh);
 
-    // Max tracking angles: yaw ~54°, pitch ~26°
-    const maxYaw = 0.94;
-    const maxPitch = 0.46;
+    // Subtle bounded tracking angles: yaw ±18°, pitch ±12°
+    const maxYaw = THREE.MathUtils.degToRad(18);
+    const maxPitch = THREE.MathUtils.degToRad(12);
+    const dampingK = 9.0;
+    const maxAngularSpeed = THREE.MathUtils.degToRad(90);
 
     let currentYaw = 0;
     let currentPitch = 0;
-    let yawVel = 0;
-    let pitchVel = 0;
+    let currentOffsetX = 0;
+    let currentOffsetY = 0;
 
     // Intro rise animation
     let introProgress = 0;
@@ -180,6 +188,27 @@ export const Robot: React.FC<RobotProps> = ({
     const raycaster = new THREE.Raycaster();
     const mouseVector = new THREE.Vector2(-99, -99);
     let isRobotHovered = false;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      pointerRef.current.x = e.clientX;
+      pointerRef.current.y = e.clientY;
+      pointerRef.current.active = true;
+    };
+
+    const handlePointerLeave = () => {
+      pointerRef.current.active = false;
+    };
+
+    const handleMouseOut = (e: MouseEvent) => {
+      if (!e.relatedTarget) {
+        pointerRef.current.active = false;
+      }
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    document.addEventListener('mouseleave', handlePointerLeave, { passive: true });
+    window.addEventListener('mouseout', handleMouseOut, { passive: true });
+    window.addEventListener('blur', handlePointerLeave);
 
     // Smooth rounded superellipse with continuous arc corners
     function drawSquircle(
@@ -299,6 +328,7 @@ export const Robot: React.FC<RobotProps> = ({
       frameId = requestAnimationFrame(render);
 
       const delta = Math.min(clock.getDelta(), 0.1);
+      const dt = Math.min(delta, 0.05);
       const time = clock.getElapsedTime();
 
       // 1. Intro Animation Logic
@@ -332,60 +362,46 @@ export const Robot: React.FC<RobotProps> = ({
         }
       }
 
-      // 3. Pointer Relative to Robot's Actual On-Screen Center (using cached coordinates)
+      // 3. Absolute Pointer Normalized Relative to Robot Center (-1..1, clamped)
       const robotCenterX = cachedRect.left + cachedRect.width / 2;
       const robotCenterY = cachedRect.top + cachedRect.height / 2;
       const halfW = (window.innerWidth || 1) * 0.5;
       const halfH = (window.innerHeight || 1) * 0.5;
 
       const livePointer = getPointer();
-      const currentClientX = livePointer.clientX;
-      const currentClientY = livePointer.clientY;
-      const currentlyIdle = livePointer.isIdle;
+      const pointer = pointerRef.current;
+      const isPointerActive = pointer.active && !livePointer.isIdle;
+      const currentClientX = pointer.active ? pointer.x : livePointer.clientX;
+      const currentClientY = pointer.active ? pointer.y : livePointer.clientY;
 
-      const dx = Math.max(-1, Math.min(1, (currentClientX - robotCenterX) / halfW));
-      const dy = Math.max(-1, Math.min(1, (currentClientY - robotCenterY) / halfH));
+      const dx = isPointerActive
+        ? Math.max(-1, Math.min(1, (currentClientX - robotCenterX) / halfW))
+        : 0;
+      const dy = isPointerActive
+        ? Math.max(-1, Math.min(1, (currentClientY - robotCenterY) / halfH))
+        : 0;
 
-      let targetYaw = 0;
-      let targetPitch = 0;
+      const targetYaw = dx * maxYaw;
+      const targetPitch = dy * maxPitch;
 
-      if (!currentlyIdle) {
-        // Pointer right (dx > 0) -> looks right
-        targetYaw = dx * maxYaw;
-        // Pointer down (dy > 0) -> looks down
-        targetPitch = dy * maxPitch;
-      }
+      // 4. Critically damped frame-rate-independent smoothing + angular speed cap
+      const alpha = 1 - Math.exp(-dt * dampingK);
+      const maxStep = maxAngularSpeed * dt;
 
-      // 4. Spring physics for head rotation
-      const stiffness = 85.0;
-      const damping = 0.82;
+      const rawStepYaw = (targetYaw - currentYaw) * alpha;
+      const rawStepPitch = (targetPitch - currentPitch) * alpha;
 
-      const yawDiff = targetYaw - currentYaw;
-      const pitchDiff = targetPitch - currentPitch;
+      currentYaw += Math.max(-maxStep, Math.min(maxStep, rawStepYaw));
+      currentPitch += Math.max(-maxStep, Math.min(maxStep, rawStepPitch));
 
-      if (Math.abs(yawDiff) < 0.0001 && Math.abs(yawVel) < 0.0001) {
-        currentYaw = targetYaw;
-        yawVel = 0;
-      } else {
-        const yawForce = yawDiff * stiffness;
-        yawVel = (yawVel + yawForce * delta) * damping;
-        currentYaw += yawVel * delta;
-      }
-
-      if (Math.abs(pitchDiff) < 0.0001 && Math.abs(pitchVel) < 0.0001) {
-        currentPitch = targetPitch;
-        pitchVel = 0;
-      } else {
-        const pitchForce = pitchDiff * stiffness;
-        pitchVel = (pitchVel + pitchForce * delta) * damping;
-        currentPitch += pitchVel * delta;
-      }
+      currentOffsetX += (dx * 0.12 - currentOffsetX) * alpha;
+      currentOffsetY += (-dy * 0.08 - currentOffsetY) * alpha;
 
       headGroup.rotation.y = currentYaw;
       headGroup.rotation.x = currentPitch;
 
-      headGroup.position.x = dx * 0.12;
-      headGroup.position.y = effectiveY - dy * 0.08;
+      headGroup.position.x = currentOffsetX;
+      headGroup.position.y = effectiveY + currentOffsetY;
       headGroup.scale.set(introScale, introScale, introScale);
 
       // 5. Eye Blink Logic
@@ -477,21 +493,28 @@ export const Robot: React.FC<RobotProps> = ({
       }
 
       if (shouldRaycast) {
-        const normMouseX = (currentClientX / (window.innerWidth || 1)) * 2 - 1;
-        const normMouseY = -((currentClientY / (window.innerHeight || 1)) * 2 - 1);
-        mouseVector.set(normMouseX, normMouseY);
-        raycaster.setFromCamera(mouseVector, camera);
-        const intersects = raycaster.intersectObject(headMesh);
-
-        if (intersects.length > 0) {
-          if (!isRobotHovered) {
-            isRobotHovered = true;
-            onInteractiveHoverStart?.('robot');
-          }
-        } else {
+        if (!pointer.active) {
           if (isRobotHovered) {
             isRobotHovered = false;
             onInteractiveHoverEnd?.();
+          }
+        } else {
+          const normMouseX = (currentClientX / (window.innerWidth || 1)) * 2 - 1;
+          const normMouseY = -((currentClientY / (window.innerHeight || 1)) * 2 - 1);
+          mouseVector.set(normMouseX, normMouseY);
+          raycaster.setFromCamera(mouseVector, camera);
+          const intersects = raycaster.intersectObject(headMesh);
+
+          if (intersects.length > 0) {
+            if (!isRobotHovered) {
+              isRobotHovered = true;
+              onInteractiveHoverStart?.('robot');
+            }
+          } else {
+            if (isRobotHovered) {
+              isRobotHovered = false;
+              onInteractiveHoverEnd?.();
+            }
           }
         }
       }
@@ -549,6 +572,10 @@ export const Robot: React.FC<RobotProps> = ({
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('resize', updateRect);
       window.removeEventListener('scroll', updateRect);
+      window.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('mouseleave', handlePointerLeave);
+      window.removeEventListener('mouseout', handleMouseOut);
+      window.removeEventListener('blur', handlePointerLeave);
       if (renderer.domElement && container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }
