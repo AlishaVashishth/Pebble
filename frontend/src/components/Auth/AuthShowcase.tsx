@@ -5,16 +5,13 @@ import { HexBackground } from '../HexBackground.tsx';
 import { authContent } from '../../content.ts';
 
 interface AuthShowcaseProps {
-  clientX: number;
-  clientY: number;
-  isIdle: boolean;
+  clientX?: number;
+  clientY?: number;
+  isIdle?: boolean;
   isSuccess?: boolean;
 }
 
-export const AuthShowcase: React.FC<AuthShowcaseProps> = ({
-  clientX,
-  clientY,
-  isIdle,
+export const AuthShowcase: React.FC<AuthShowcaseProps> = React.memo(({
   isSuccess = false,
 }) => {
   const [currentSlide, setCurrentSlide] = useState(0);
@@ -42,9 +39,9 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({
         boxShadow: 'inset 0 1px 2px rgba(255, 255, 255, 0.7)',
       }}
     >
-      {/* 1. Soft Embossed Hex Background at ~60% opacity */}
+     {/* 1. Soft Embossed Hex Background at ~60% opacity */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden opacity-60">
-        <HexBackground pointerX={0} pointerY={0} />
+        <HexBackground pointerX={0} pointerY={0} isStatic />
       </div>
 
       {/* 2. Gentle Vignette toward the panel edges */}
@@ -89,9 +86,6 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({
           <RobotCompanion
             size={270}
             calm={false}
-            clientX={clientX}
-            clientY={clientY}
-            isIdle={isIdle}
           />
         </motion.div>
       </div>
@@ -166,4 +160,4 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({
       </motion.div>
     </div>
   );
-};
+});

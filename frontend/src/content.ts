@@ -159,11 +159,13 @@ export const footerContent = {
   },
   columns: [
     {
+     
       title: 'Explore',
       links: [
         { label: 'Explore', href: '#world', isAnchor: true },
         { label: 'Features', href: '#features', isAnchor: true },
-        { label: 'About Us', href: '#hi', isAnchor: true },
+        // BEFORE: { label: 'About Us', href: '#hi', isAnchor: true },
+        { label: 'About Us', href: '#about', isAnchor: false },
       ],
     },
     {
@@ -193,6 +195,42 @@ export const footerContent = {
     ],
   },
   wordmark: 'pebble',
+};
+
+export const quoteSectionContent = {
+  headlineBefore: 'Code stops being scary when you can',
+  headlineAccent: 'see',
+  headlineAfter: 'it move.',
+  paragraph:
+    'Every problem comes with a step-by-step animation, a plain-English explanation, and your own code running line by line, so you understand why it works, not just what the answer is.',
+  attribution: '- pebble learners',
+};
+
+export const howItWorksContent = {
+  titleBefore: 'How to',
+  titleAccent: 'Visualize',
+  steps: [
+    {
+      number: '01',
+      title: 'Paste your problem',
+      description:
+        'Drop in any LeetCode problem or your own code. pebble reads it and picks the right approach.',
+    },
+    {
+      number: '02',
+      title: 'Watch it run',
+      description:
+        'See every step animate: pointers move, bars swap, values update, one line at a time.',
+    },
+    {
+      number: '03',
+      title: 'Step, rewind, learn',
+      description:
+        'Pause, rewind and replay at your own speed until every move clicks.',
+    },
+  ],
+  cta: 'Start Visualizing',
+  ctaLoggedIn: 'Open chatbot',
 };
 
 export const authContent = {
@@ -287,5 +325,152 @@ export const authContent = {
       },
     ],
     durationMs: 5000,
+  },
+};
+
+
+export interface TeamMember {
+  id: string;
+  variant: 0 | 1 | 2 | 3;
+  name: string;
+  role: string;
+  bio: string;
+  skills: string[];
+  photo?: string;
+  socials: {
+    linkedin: string;
+    github: string;
+    email: string;
+  };
+}
+
+export const aboutContent = {
+  hero: {
+    label: 'About us',
+    headlineBefore: 'The team behind',
+    headlineAccent: 'pebble',
+    mission:
+      'We built pebble so every learner can watch an algorithm think, one step at a time.',
+    scrollCue: 'Scroll to meet us',
+  },
+  story: {
+    label: 'What we believe',
+    heading: 'Learning code should feel visual, patient, and yours.',
+    values: [
+      {
+        id: 'visual-first',
+        icon: 'eye' as const,
+        title: 'Visual first',
+        description:
+          'Every loop, pointer, and swap clicks faster when you can watch state transform right in front of you.',
+      },
+      {
+        id: 'learn-by-doing',
+        icon: 'code' as const,
+        title: 'Learn by doing',
+        description:
+          'Bring your own code or any LeetCode problem, pause on tricky lines, and see what happens next.',
+      },
+      {
+        id: 'built-for-beginners',
+        icon: 'compass' as const,
+        title: 'Built for beginners',
+        description:
+          'No jargon walls or skipped steps. Plain-English guidance walks beside every animated frame.',
+      },
+    ],
+  },
+  teamSection: {
+    label: 'Meet the team',
+    heading: 'Built by four friends who love clarity',
+    subtitle:
+      'Four makers turning intimidating data structures into calm, step-by-step visual stories.',
+  },
+  team: [
+    {
+      id: 'member-1',
+      variant: 0,
+      name: 'Team Member 1 Name',
+      role: 'Role / Title',
+      bio: 'Short bio goes here - 2 lines about what she built and what she loves about code.',
+      skills: ['Skill 1', 'Skill 2', 'Skill 3'],
+      photo: '',
+      socials: { linkedin: '#', github: '#', email: '#' },
+    },
+    {
+      id: 'member-2',
+      variant: 1,
+      name: 'Team Member 2 Name',
+      role: 'Role / Title',
+      bio: 'Short bio goes here - 2 lines about what she built and what she loves about code.',
+      skills: ['Skill 1', 'Skill 2', 'Skill 3'],
+      photo: '',
+      socials: { linkedin: '#', github: '#', email: '#' },
+    },
+    {
+      id: 'member-3',
+      variant: 2,
+      name: 'Team Member 3 Name',
+      role: 'Role / Title',
+      bio: 'Short bio goes here - 2 lines about what she built and what she loves about code.',
+      skills: ['Skill 1', 'Skill 2', 'Skill 3'],
+      photo: '',
+      socials: { linkedin: '#', github: '#', email: '#' },
+    },
+    {
+      id: 'member-4',
+      variant: 3,
+      name: 'Team Member 4 Name',
+      role: 'Role / Title',
+      bio: 'Short bio goes here - 2 lines about what she built and what she loves about code.',
+      skills: ['Skill 1', 'Skill 2', 'Skill 3'],
+      photo: '',
+      socials: { linkedin: '#', github: '#', email: '#' },
+    },
+  ] as TeamMember[],
+  contact: {
+    label: 'Contact',
+    heading: "We're here to help",
+    subtitle:
+      'Have feedback, found a bug, or want to say hello? Send us a message anytime.',
+    email: 'support@pebble.dev',
+    emailCardTitle: 'Email support',
+    copyLabel: 'Copy',
+    copiedLabel: 'Copied!',
+    bugCardTitle: 'Report a bug',
+    bugCardLinkLabel: 'Open bug report form',
+    bugCardHref: '#contact-form',
+    responseCardTitle: 'Response & reporting tips',
+    responseTime: 'Typical response time: within 24–48 hours',
+    bugTips:
+      'When reporting an issue, please include steps to reproduce, your browser, and a screenshot if possible.',
+    form: {
+      nameLabel: 'Name',
+      namePlaceholder: 'Your name',
+      emailLabel: 'Email',
+      emailPlaceholder: 'you@example.com',
+      topicLabel: 'Topic',
+      topics: ['Bug', 'Account or login issue', 'Feedback', 'Something else'],
+      messageLabel: 'Message',
+      messagePlaceholder: 'Share what happened or what you have in mind...',
+      maxLength: 1000,
+      submitLabel: 'Send message',
+      submittingLabel: 'Sending...',
+      successTitle: 'Thanks! Your message is on its way.',
+      successSubtitle:
+        "We've prepared your message. Feel free to send another note if needed.",
+      sendAnotherLabel: 'Send another',
+      errorGeneric: 'Something went wrong sending your message. Please try again.',
+      errors: {
+        nameMin: 'Name must be at least 2 characters.',
+        emailInvalid: 'Please enter a valid email address.',
+        messageMin: 'Message must be at least 10 characters.',
+      },
+    },
+  },
+  finalCta: {
+    heading: 'Ready to see your code come alive?',
+    cta: 'Start Learning',
+    ctaLoggedIn: 'Open chatbot',
   },
 };

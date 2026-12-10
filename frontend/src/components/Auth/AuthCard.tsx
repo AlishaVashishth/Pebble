@@ -13,9 +13,9 @@ interface AuthCardProps {
   onClose: () => void;
   onSwitchMode: (mode: 'signup' | 'login') => void;
   onSuccessNavigate?: () => void;
-  clientX: number;
-  clientY: number;
-  isIdle: boolean;
+  clientX?: number;
+  clientY?: number;
+  isIdle?: boolean;
   onHoverStart?: (type?: string) => void;
   onHoverEnd?: () => void;
 }
@@ -25,9 +25,6 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   onClose,
   onSwitchMode,
   onSuccessNavigate,
-  clientX,
-  clientY,
-  isIdle,
   onHoverStart,
   onHoverEnd,
 }) => {
@@ -191,11 +188,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 onMouseEnter={() => onHoverStart?.('tab')}
                 onMouseLeave={onHoverEnd}
                 data-cursor="button"
-                className={`relative flex-1 h-full rounded-[9px] text-[14px] sm:text-[15px] font-medium transition-colors duration-200 flex items-center justify-center z-10 cursor-pointer ${
-                  activeTab === 'signup'
+                className={`relative flex-1 h-full rounded-[9px] text-[14px] sm:text-[15px] font-medium transition-colors duration-200 flex items-center justify-center z-10 cursor-pointer ${activeTab === 'signup'
                     ? 'text-[#111113]'
                     : 'text-[#8A8A90] hover:text-[#55555D]'
-                }`}
+                  }`}
               >
                 {activeTab === 'signup' && (
                   <motion.div
@@ -219,11 +215,10 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 onMouseEnter={() => onHoverStart?.('tab')}
                 onMouseLeave={onHoverEnd}
                 data-cursor="button"
-                className={`relative flex-1 h-full rounded-[9px] text-[14px] sm:text-[15px] font-medium transition-colors duration-200 flex items-center justify-center z-10 cursor-pointer ${
-                  activeTab === 'login'
+                className={`relative flex-1 h-full rounded-[9px] text-[14px] sm:text-[15px] font-medium transition-colors duration-200 flex items-center justify-center z-10 cursor-pointer ${activeTab === 'login'
                     ? 'text-[#111113]'
                     : 'text-[#8A8A90] hover:text-[#55555D]'
-                }`}
+                  }`}
               >
                 {activeTab === 'login' && (
                   <motion.div
@@ -310,12 +305,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
 
       {/* RIGHT PANEL: Robot Showcase */}
       <div className="hidden min-[900px]:block relative w-full h-full overflow-hidden">
-        <AuthShowcase
-          clientX={clientX}
-          clientY={clientY}
-          isIdle={isIdle}
-          isSuccess={isSuccess}
-        />
+        <AuthShowcase isSuccess={isSuccess} />
       </div>
 
       <style>{`

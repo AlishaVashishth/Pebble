@@ -8,12 +8,16 @@ import { CarouselCard } from './components/CarouselCard.tsx';
 import { Cursor } from './components/Cursor.tsx';
 import { usePointer } from './hooks/usePointer.ts';
 import { Features } from './components/Features/Features.tsx';
+import { PersonQuoteSection } from './components/PersonQuoteSection.tsx';
+import { HowItWorksSection } from './components/HowItWorksSection.tsx';
+import { ReadyToLearnSection } from './components/ReadyToLearnSection.tsx';
 import { Footer } from './components/Footer.tsx';
 import { useAuthModal } from './hooks/useAuthModal.ts';
 import { AuthModal } from './components/Auth/AuthModal.tsx';
 import { useAppRoute } from './hooks/useAppRoute.ts';
 import { HomePage } from './components/Home/HomePage.tsx';
 import { PlaygroundPage } from './components/Playground/PlaygroundPage.tsx';
+import { AboutPage } from './components/About/AboutPage.tsx';
 import { getSavedSession, AuthUser } from './lib/auth.ts';
 
 export default function App() {
@@ -38,7 +42,13 @@ export default function App() {
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
-  const [activeLinkId, setActiveLinkId] = useState('explore');
+ const [activeLinkId, setActiveLinkId] = useState('explore');
+
+  useEffect(() => {
+    if (route === 'landing' && activeLinkId === 'about') {
+      setActiveLinkId('explore');
+    }
+  }, [route, activeLinkId]);
 
   const handleNavSelect = (id: string) => {
     setActiveLinkId(id);
@@ -47,7 +57,7 @@ export default function App() {
     } else if (id === 'features' || id === 'tricks') {
       document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
     } else if (id === 'about' || id === 'hi' || id === 'story') {
-      document.getElementById('hi')?.scrollIntoView({ behavior: 'smooth' });
+      navigate('about');
     }
   };
 
@@ -111,7 +121,41 @@ export default function App() {
           >
             <PlaygroundPage onGoBack={() => navigate('home')} />
           </motion.div>
+        ) : route === 'about' ? (
+          <motion.div
+            key="about-page-view"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full"
+          >
+            <AboutPage
+              pointerX={pointer.x}
+              pointerY={pointer.y}
+              onGoExplore={() => {
+                setActiveLinkId('explore');
+                navigate('landing');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onGoFeatures={() => {
+                setActiveLinkId('features');
+                navigate('landing');
+                window.setTimeout(() => {
+                  document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
+                }, 150);
+              }}
+              onOpenAuth={() => {
+                navigate('landing');
+                authModal.openSignUp();
+              }}
+              isLoggedIn={isLoggedIn}
+              userName={userName}
+              onOpenChatbot={handleOpenChatbot}
+            />
+          </motion.div>
         ) : (
+
           <motion.div
             key="landing-page-view"
             initial={{ opacity: 0 }}
@@ -130,7 +174,7 @@ export default function App() {
             >
               {/* Continuous Breathing Hex Honeycomb Background across full page height */}
               <div className="absolute inset-0 z-0 pointer-events-none rounded-[24px] sm:rounded-[28px] overflow-hidden">
-                <HexBackground pointerX={pointer.x} pointerY={pointer.y} />
+                <HexBackground pointerX={pointer.x} pointerY={pointer.y} isStatic={authModal.isOpen} />
               </div>
 
               {/* Page 1 (Hero Section) */}
@@ -174,6 +218,7 @@ export default function App() {
                         clientX={pointer.clientX}
                         clientY={pointer.clientY}
                         isIdle={pointer.isIdle}
+                        paused={authModal.isOpen}
                       />
                     </div>
                   </div>
@@ -188,6 +233,9 @@ export default function App() {
                 </div>
               </section>
 
+              {/* Section A (Person Quote & Assembling Desk Illustration) */}
+              <PersonQuoteSection />
+
               {/* Page 2 (Features Section with Pinned Sticky Horizontal Scroll) */}
               <div id="features" className="relative z-10 w-full">
                 <Features
@@ -195,6 +243,17 @@ export default function App() {
                   onInteractiveHoverEnd={() => { }}
                 />
               </div>
+
+              {/* Section B (How It Works 3-Step Visual Walkthrough) */}
+              <HowItWorksSection
+                onOpenAuth={handleAdoptClick}
+                isLoggedIn={isLoggedIn}
+                onOpenChatbot={handleOpenChatbot}
+              />
+
+              {/* Page 3 (Ready To Learn Visual Showcase Section) */}
+              <ReadyToLearnSection />
+
 
               {/* Footer Section */}
               <Footer
@@ -213,9 +272,6 @@ export default function App() {
               onClose={authModal.close}
               onSwitchMode={authModal.switchMode}
               onSuccessNavigate={handleAuthSuccessNavigate}
-              clientX={pointer.clientX}
-              clientY={pointer.clientY}
-              isIdle={pointer.isIdle}
             />
           </motion.div>
         )}
