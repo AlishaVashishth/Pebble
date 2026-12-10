@@ -3,7 +3,7 @@
 import logging
 import re
 from typing import Optional, Tuple
-from fastapi import BackgroundTasks
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy.orm import Session
 
 from backend.app.config import get_settings
@@ -167,14 +167,14 @@ class AskService:
         v_req: Optional[CreateVideoJobRequest],
         user: Optional[User],
         background_tasks: Optional[BackgroundTasks],
-    ) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    ) -> Tuple[Optional[str], Optional[str], Optional[str], Optional[str]]:
         """Check for existing completed video or asynchronously trigger generation.
 
         Returns:
-            Tuple[video_job_id, video_status, video_url]
+            Tuple[video_job_id, video_status, video_url, error_message]
         """
         if not v_req:
-            return None, None, None
+            return None, None, None, None
 
         # 1. Check if video already exists in cache/DB
         try:
@@ -190,7 +190,7 @@ class AskService:
             if existing and existing.video_url:
                 video_service = VideoService()
                 if video_service._verify_video_url_live(existing.video_url):
-                    return str(existing.video_job_id), "completed", existing.video_url
+                    return str(existing.video_job_id), "completed", existing.video_url, None
         except Exception as e:
             logger.warning("Error checking existing video cache: %s", e)
 
@@ -205,12 +205,20 @@ class AskService:
                     background_tasks=background_tasks,
                 )
                 v_status = "completed" if job_resp.status == "completed" else "processing"
-                return job_resp.id, v_status, job_resp.video_url
+                return job_resp.id, v_status, job_resp.video_url, None
             except Exception as e:
                 logger.warning("Asynchronous video job initiation failed: %s", e)
-                return None, None, None
+                if isinstance(e, HTTPException):
+                    detail = e.detail
+                    if isinstance(detail, dict):
+                        reason = str(detail.get("message") or detail.get("detail") or "Video generation could not be started.")
+                    else:
+                        reason = str(detail) if detail else "Video generation could not be started."
+                else:
+                    reason = "Video generation could not be started right now. Please try again later."
+                return None, "failed", None, reason
 
-        return None, None, None
+        return None, None, None, None
 
     def _finalize_response(
         self,
@@ -224,7 +232,7 @@ class AskService:
     ) -> AskResponse:
         """Enrich response with asynchronous or cached video job details and record history."""
         if response.can_generate and response.video_request:
-            v_job_id, v_status, v_url = self._resolve_video_job(
+            v_job_id, v_status, v_url, v_error = self._resolve_video_job(
                 db=db,
                 v_req=response.video_request,
                 user=user,
@@ -233,6 +241,8 @@ class AskService:
             response.video_job_id = v_job_id
             response.video_status = v_status
             response.video_url = v_url
+            if v_error:
+                response.message = f"{response.message}\n\nNote: Video generation could not be started ({v_error})."
 
         self._safe_save_history(db, user, text, response.status, problem_id_int, programming_language)
         return response
@@ -261,7 +271,8 @@ class AskService:
         # 2. Pasted Code Handling
         has_code, code_content, code_lang, remaining_text = self._extract_code_block(text)
         if has_code and code_content:
-            target_lang = code_lang or programming_language
+            code_content = code_content[:20000]
+            target_lang = code_lang if code_lang in ("python", "java", "cpp") else programming_language
             user_solution = SolutionInfo(
                 language=target_lang,
                 code=code_content,
@@ -274,7 +285,7 @@ class AskService:
             query_candidate = self._extract_problem_query(remaining_text if remaining_text else text)
             if query_candidate:
                 resolve_result = self.problem_service.resolve_problem(
-                    db=db, q=query_candidate, language=programming_language
+                    db=db, q=query_candidate, language=target_lang
                 )
                 if resolve_result.resolved and resolve_result.problem:
                     prob_resolved = ProblemInfo(
@@ -289,7 +300,7 @@ class AskService:
                 v_req = CreateVideoJobRequest(
                     problem_id=prob_resolved.id,
                     user_code=code_content,
-                    programming_language=programming_language,
+                    programming_language=target_lang,
                     title=prob_resolved.title,
                 )
                 v_pl = PayloadBuilder.build_payload(
@@ -297,7 +308,7 @@ class AskService:
                     slug=prob_resolved.slug,
                     title=prob_resolved.title,
                     code=code_content,
-                    programming_language=programming_language,
+                    programming_language=target_lang,
                     validated=False,
                 )
                 response = AskResponse(
@@ -310,7 +321,7 @@ class AskService:
                     video_request=v_req,
                     video_payload=v_pl,
                 )
-                return self._finalize_response(db, user, text, response, prob_resolved.id, programming_language, background_tasks)
+                return self._finalize_response(db, user, text, response, prob_resolved.id, target_lang, background_tasks)
             else:
                 underlying = detect_underlying_algorithm(code_content)
                 default_desc = underlying or text

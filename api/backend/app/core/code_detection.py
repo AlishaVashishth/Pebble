@@ -123,8 +123,12 @@ def detect_pasted_code(text: str) -> Tuple[bool, Optional[str], Optional[str], s
         code_score += 2
     if len(ASSIGNMENT_PATTERN.findall(raw)) >= 1:
         code_score += 2
+    if len(ASSIGNMENT_PATTERN.findall(raw)) >= 2:
+        code_score += 1
     if len(SEMICOLON_END_PATTERN.findall(raw)) >= 1:
         code_score += 2
+    if len(SEMICOLON_END_PATTERN.findall(raw)) >= 2:
+        code_score += 1
     if BRACE_LINE_PATTERN.search(raw):
         code_score += 2
 

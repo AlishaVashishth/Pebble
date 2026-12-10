@@ -10,7 +10,7 @@ class CreateVideoJobRequest(BaseModel):
 
     problem_id: Optional[int] = Field(None, description="LeetCode problem number (optional)")
     text: Optional[str] = Field(None, max_length=300, description="Unmatched question or concept (max 300 chars)")
-    user_code: Optional[str] = Field(None, description="User submitted code block (optional)")
+    user_code: Optional[str] = Field(None, max_length=20000, description="User submitted code block (optional)")
     programming_language: str = Field(..., description="Target programming language (python, java, cpp)")
     title: Optional[str] = Field(None, description="Legacy problem title (optional)")
     explanation_language: Optional[str] = Field(None, description="Legacy explanation language (optional)")

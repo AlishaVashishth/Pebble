@@ -12,7 +12,7 @@ class AskRequest(BaseModel):
     text: str = Field(
         ...,
         min_length=1,
-        max_length=5000,
+        max_length=20000,
         description="Query text: problem name, number, DSA concept, or pasted code",
     )
     programming_language: Literal["python", "java", "cpp"] = Field(
