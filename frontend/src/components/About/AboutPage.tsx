@@ -116,17 +116,6 @@ const TeamCard: React.FC<TeamCardProps> = ({ member, index, shouldReduceMotion }
             <h3 className="mt-1 text-lg font-semibold tracking-tight text-[#111113]">{member.name}</h3>
             <p className="mt-2.5 text-sm text-[#55555D] leading-relaxed">{member.bio}</p>
           </div>
-
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5">
-            {member.skills.map((skill, sIdx) => (
-              <span
-                key={`${member.id}-skill-${sIdx}`}
-                className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#F7F7F8] text-[#55555D] border border-black/[0.06]"
-              >
-                {skill}
-              </span>
-            ))}
-          </div>
         </div>
 
         <div className="mt-6 pt-4 border-t border-black/[0.06] flex items-center justify-center gap-2.5">

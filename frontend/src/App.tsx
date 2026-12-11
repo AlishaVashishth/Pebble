@@ -18,6 +18,8 @@ import { useAppRoute } from './hooks/useAppRoute.ts';
 import { HomePage } from './components/Home/HomePage.tsx';
 import { PlaygroundPage } from './components/Playground/PlaygroundPage.tsx';
 import { AboutPage } from './components/About/AboutPage.tsx';
+import { TermsPage } from './components/Legal/TermsPage.tsx';
+import { PrivacyPage } from './components/Legal/PrivacyPage.tsx';
 import { getSavedSession, AuthUser } from './lib/auth.ts';
 
 export default function App() {
@@ -42,13 +44,19 @@ export default function App() {
     return () => window.removeEventListener('storage', handleStorage);
   }, []);
 
- const [activeLinkId, setActiveLinkId] = useState('explore');
+  const [activeLinkId, setActiveLinkId] = useState('explore');
 
   useEffect(() => {
     if (route === 'landing' && activeLinkId === 'about') {
       setActiveLinkId('explore');
     }
   }, [route, activeLinkId]);
+
+  useEffect(() => {
+    if (route === 'terms' || route === 'privacy') {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [route]);
 
   const handleNavSelect = (id: string) => {
     setActiveLinkId(id);
@@ -83,6 +91,29 @@ export default function App() {
     authModal.close();
     setCurrentUser(getSavedSession());
     navigate('home');
+  };
+
+  // Shared handlers for sub-pages (About / Terms / Privacy)
+  const handleSubpageNavSelect = (id: string) => {
+    if (id === 'explore' || id === 'world') {
+      setActiveLinkId('explore');
+      navigate('landing');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (id === 'features' || id === 'tricks') {
+      setActiveLinkId('features');
+      navigate('landing');
+      window.setTimeout(() => {
+        document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
+      }, 150);
+    } else if (id === 'about' || id === 'hi' || id === 'story') {
+      setActiveLinkId('about');
+      navigate('about');
+    }
+  };
+
+  const handleSubpageOpenAuth = () => {
+    navigate('landing');
+    authModal.openSignUp();
   };
 
   const isLoggedIn = Boolean(currentUser);
@@ -150,12 +181,101 @@ export default function App() {
                 authModal.openSignUp();
               }}
               isLoggedIn={isLoggedIn}
+
               userName={userName}
               onOpenChatbot={handleOpenChatbot}
             />
           </motion.div>
-        ) : (
+        ) : route === 'terms' ? (
+          <motion.div
+            key="terms-page-view"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full"
+          >
+            <main
+              className="relative w-full max-w-[1720px] mx-auto bg-[#ECECEE] rounded-[24px] sm:rounded-[28px] overflow-x-clip"
+              style={{
+                boxShadow:
+                  'inset 0 1px 2px rgba(255, 255, 255, 0.8), 0 12px 36px rgba(0, 0, 0, 0.03)',
+              }}
+            >
+              <div className="absolute inset-0 z-0 pointer-events-none rounded-[24px] sm:rounded-[28px] overflow-hidden">
+                <HexBackground pointerX={pointer.x} pointerY={pointer.y} />
+              </div>
 
+              <div className="relative z-30 w-full">
+                <Nav
+                  activeLinkId=""
+                  onSelectLink={handleSubpageNavSelect}
+                  onInteractiveHoverStart={() => { }}
+                  onInteractiveHoverEnd={() => { }}
+                  onOpenAuth={handleSubpageOpenAuth}
+                  isLoggedIn={isLoggedIn}
+                  userName={userName}
+                  onOpenChatbot={handleOpenChatbot}
+                />
+              </div>
+
+              <TermsPage onNavigate={navigate} />
+
+              <Footer
+                onInteractiveHoverStart={() => { }}
+                onInteractiveHoverEnd={() => { }}
+                onOpenAuth={handleSubpageOpenAuth}
+                isLoggedIn={isLoggedIn}
+                onOpenChatbot={handleOpenChatbot}
+              />
+            </main>
+          </motion.div>
+        ) : route === 'privacy' ? (
+          <motion.div
+            key="privacy-page-view"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full"
+          >
+            <main
+              className="relative w-full max-w-[1720px] mx-auto bg-[#ECECEE] rounded-[24px] sm:rounded-[28px] overflow-x-clip"
+              style={{
+                boxShadow:
+                  'inset 0 1px 2px rgba(255, 255, 255, 0.8), 0 12px 36px rgba(0, 0, 0, 0.03)',
+              }}
+            >
+              <div className="absolute inset-0 z-0 pointer-events-none rounded-[24px] sm:rounded-[28px] overflow-hidden">
+                <HexBackground pointerX={pointer.x} pointerY={pointer.y} />
+              </div>
+
+              <div className="relative z-30 w-full">
+                <Nav
+                  activeLinkId=""
+                  onSelectLink={handleSubpageNavSelect}
+                  onInteractiveHoverStart={() => { }}
+                  onInteractiveHoverEnd={() => { }}
+                  onOpenAuth={handleSubpageOpenAuth}
+                  isLoggedIn={isLoggedIn}
+                  userName={userName}
+                  onOpenChatbot={handleOpenChatbot}
+                />
+              </div>
+
+
+              <PrivacyPage onNavigate={navigate} />
+
+              <Footer
+                onInteractiveHoverStart={() => { }}
+                onInteractiveHoverEnd={() => { }}
+                onOpenAuth={handleSubpageOpenAuth}
+                isLoggedIn={isLoggedIn}
+                onOpenChatbot={handleOpenChatbot}
+              />
+            </main>
+          </motion.div>
+        ) : (
           <motion.div
             key="landing-page-view"
             initial={{ opacity: 0 }}

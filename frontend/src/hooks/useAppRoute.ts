@@ -3,26 +3,18 @@ import { getSavedSession, clearSession } from '../lib/auth.ts';
 import { fetchCurrentUser } from "../lib/auth.ts";
 import { UNAUTHORIZED_EVENT } from "../lib/api.ts";
 
-export type AppRoute = 'landing' | 'home' | 'playground' | 'about';
-
-// When the app script loads: if URL hash is NOT "#home", clear the saved mock session
-// so reloading the landing page always starts fresh and logged out
-// if (typeof window !== 'undefined') {
-//   const initialHash = window.location.hash.toLowerCase();
-//   if (initialHash !== '#home') {
-//     clearSession();
-//   }
-// }
+export type AppRoute = 'landing' | 'home' | 'playground' | 'about' | 'terms' | 'privacy';
 
 export function useAppRoute(onNeedLogin?: () => void) {
   const [route, setRoute] = useState<AppRoute>(() => {
     if (typeof window === 'undefined') return 'landing';
     const hash = window.location.hash.toLowerCase();
     const session = getSavedSession();
-
     if (hash === '#home' && session) return 'home';
     if (hash === '#playground' && session) return 'playground';
     if (hash === '#about') return 'about';
+    if (hash === '#terms') return 'terms';
+    if (hash === '#privacy') return 'privacy';
     return 'landing';
   });
 
@@ -53,8 +45,13 @@ export function useAppRoute(onNeedLogin?: () => void) {
           window.location.hash = '#login';
         }
       }
+   
     } else if (hash === '#about') {
       setRoute('about');
+    } else if (hash === '#terms') {
+      setRoute('terms');
+    } else if (hash === '#privacy') {
+      setRoute('privacy');
     } else {
       setRoute('landing');
     }
@@ -77,10 +74,13 @@ export function useAppRoute(onNeedLogin?: () => void) {
   useEffect(() => {
     const h = () => {
       clearSession();
+
       if (
         window.location.hash === '#home' ||
         window.location.hash === '#playground' ||
-        window.location.hash === '#about'
+        window.location.hash === '#about' ||
+        window.location.hash === '#terms' ||
+        window.location.hash === '#privacy'
       ) {
         history.pushState(null, '', window.location.pathname + window.location.search);
       }
@@ -108,11 +108,25 @@ export function useAppRoute(onNeedLogin?: () => void) {
       }
       setRoute('about');
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    } else if (target === 'terms') {
+      if (window.location.hash !== '#terms') {
+        history.pushState(null, '', '#terms');
+      }
+      setRoute('terms');
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    } else if (target === 'privacy') {
+      if (window.location.hash !== '#privacy') {
+        history.pushState(null, '', '#privacy');
+      }
+      setRoute('privacy');
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
     } else {
       if (
         window.location.hash === '#home' ||
         window.location.hash === '#playground' ||
-        window.location.hash === '#about'
+        window.location.hash === '#about' ||
+        window.location.hash === '#terms' ||
+        window.location.hash === '#privacy'
       ) {
         const cleanUrl = window.location.pathname + window.location.search;
         history.pushState(null, '', cleanUrl);
@@ -126,7 +140,9 @@ export function useAppRoute(onNeedLogin?: () => void) {
     if (
       window.location.hash === '#home' ||
       window.location.hash === '#playground' ||
-      window.location.hash === '#about'
+      window.location.hash === '#about' ||
+      window.location.hash === '#terms' ||
+      window.location.hash === '#privacy'
     ) {
       const cleanUrl = window.location.pathname + window.location.search;
       history.pushState(null, '', cleanUrl);
