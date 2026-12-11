@@ -9,9 +9,10 @@ interface RobotProps {
   isIdle?: boolean;
   onInteractiveHoverStart?: (label?: string) => void;
   onInteractiveHoverEnd?: () => void;
-  className?: string;
+className?: string;
   canvasClassName?: string;
   shadowClassName?: string;
+  paused?: boolean;
 }
 
 export const Robot: React.FC<RobotProps> = ({
@@ -23,10 +24,12 @@ export const Robot: React.FC<RobotProps> = ({
   className = '',
   canvasClassName,
   shadowClassName,
+  paused = false,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const shadowRef = useRef<HTMLDivElement | null>(null);
-
+  const pausedRef = useRef(paused);
+  const loopControlRef = useRef<{ start: () => void; stop: () => void } | null>(null);
   const propsRef = useRef({
     clientX,
     clientY,
@@ -39,13 +42,22 @@ export const Robot: React.FC<RobotProps> = ({
     active: false,
   });
 
-  useEffect(() => {
+ useEffect(() => {
     propsRef.current = {
       clientX,
       clientY,
       isIdle,
     };
   }, [clientX, clientY, isIdle]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (paused) {
+      loopControlRef.current?.stop();
+    } else {
+      loopControlRef.current?.start();
+    }
+  }, [paused]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -306,7 +318,7 @@ export const Robot: React.FC<RobotProps> = ({
     let isRunning = false;
 
     const startLoop = () => {
-      if (isRunning || !isVisible || !isDocVisible) return;
+      if (isRunning || !isVisible || !isDocVisible || pausedRef.current) return;
       isRunning = true;
       clock.start();
       frameId = requestAnimationFrame(render);
@@ -319,8 +331,10 @@ export const Robot: React.FC<RobotProps> = ({
       clock.stop();
     };
 
+    loopControlRef.current = { start: startLoop, stop: stopLoop };
+
     const render = () => {
-      if (!isVisible || !isDocVisible) {
+      if (!isVisible || !isDocVisible || pausedRef.current) {
         isRunning = false;
         return;
       }
@@ -565,8 +579,9 @@ export const Robot: React.FC<RobotProps> = ({
 
     window.addEventListener('resize', handleResize);
 
-    return () => {
+   return () => {
       stopLoop();
+      loopControlRef.current = null;
       observer?.disconnect();
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('resize', handleResize);
