@@ -33,6 +33,7 @@ from backend.app.execution.schemas import (
     TreeNode,
 )
 from backend.app.execution.java_tracer import instrument_java_code
+from backend.app.execution.cpp_tracer import instrument_cpp_code
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ def _detect_data_structure(
     # Check for HashMaps / Dictionaries / Sets
     for k, v in local_vars.items():
         k_lower = k.lower()
-        if isinstance(v, dict):
+        if isinstance(v, dict) and not ("$id" in v or "$ref" in v or "$type" in v):
             return "hashmap", k, v
         if isinstance(v, set) or (isinstance(v, list) and ("seen" in k_lower or "visited" in k_lower or "set" in k_lower)):
             return "set", k, v
@@ -203,7 +204,7 @@ def _enrich_trace_step(
     # 6. HashMap & HashSet snapshot
     hash_map_view = None
     for k, v in local_vars.items():
-        if isinstance(v, dict):
+        if isinstance(v, dict) and not ("$id" in v or "$ref" in v or "$type" in v):
             prev_dict = prev_vars.get(k, {}) if isinstance(prev_vars.get(k), dict) else {}
             entries = []
             for entry_k, entry_v in v.items():
@@ -360,16 +361,42 @@ def _enrich_trace_step(
         if ptrs_desc:
             explanation_parts.append(", ".join(ptrs_desc))
 
+    def _clean_display_val(v: Any) -> str:
+        if isinstance(v, dict):
+            if "$type" in v and isinstance(v.get("items"), list):
+                return json.dumps(v["items"][:5])
+            if "$ref" in v:
+                return "node"
+            if "$id" in v and isinstance(v.get("fields"), dict):
+                fields = v["fields"]
+                node_v = fields.get("val", fields.get("value", fields.get("data")))
+                if node_v is not None:
+                    return f"node({node_v})"
+                return str(v.get("$class", "object"))
+            if "$id" in v:
+                return str(v.get("$class", "node"))
+            return json.dumps(v)
+        if isinstance(v, list):
+            return json.dumps([
+                f"node({x['fields'].get('val', x['fields'].get('value', ''))})"
+                if isinstance(x, dict) and "$id" in x and isinstance(x.get("fields"), dict)
+                else ("node" if isinstance(x, dict) and "$ref" in x else x)
+                for x in v[:5]
+            ])
+        if isinstance(v, str):
+            return json.dumps(v)
+        return str(v)
+
     if op_type not in ("call", "return") and changed_vars:
         changes_desc = []
         for k in changed_vars[:3]:
             val = local_vars[k]
-            val_str = json.dumps(val) if isinstance(val, (list, dict, str)) else str(val)
+            val_str = _clean_display_val(val)
             if len(val_str) > 25:
                 val_str = val_str[:22] + "..."
             if k in prev_vars:
                 prev_val = prev_vars[k]
-                prev_str = json.dumps(prev_val) if isinstance(prev_val, (list, dict, str)) else str(prev_val)
+                prev_str = _clean_display_val(prev_val)
                 if len(prev_str) > 20:
                     prev_str = prev_str[:17] + "..."
                 changes_desc.append(f"{k}: {prev_str} → {val_str}")
@@ -386,7 +413,7 @@ def _enrich_trace_step(
         top_frame = call_stack[-1]
         explanation = f"Line {line_no} in {top_frame.func_name} (depth {top_frame.depth}): executing statement."
     elif local_vars:
-        explanation = f"Executing line {line_no} with current state: " + ", ".join(f"{k}={v}" for k, v in list(local_vars.items())[:3])
+        explanation = f"Executing line {line_no} with current state: " + ", ".join(f"{k}={_clean_display_val(v)}" for k, v in list(local_vars.items())[:3])
     else:
         explanation = f"Executing line {line_no}"
 
@@ -784,13 +811,19 @@ def execute_cpp(
     code: str,
     stdin_text: str = "",
     timeout: int = _DEFAULT_TIMEOUT,
+    enable_trace: bool = True,
 ) -> ExecutionResult:
-    """Execute C++ code in an isolated sandbox subprocess (console output supported)."""
+    """Execute C++ code in an isolated sandbox subprocess with optional source instrumentation."""
     start_time = time.perf_counter()
+
+    if enable_trace:
+        instrumented_code, is_instrumented = instrument_cpp_code(code, stdin_text)
+    else:
+        instrumented_code, is_instrumented = code, False
 
     with tempfile.TemporaryDirectory(prefix="pebble_cpp_") as tmpdir:
         src_file = Path(tmpdir) / "solution.cpp"
-        src_file.write_text(code, encoding="utf-8")
+        src_file.write_text(instrumented_code, encoding="utf-8")
         bin_file = Path(tmpdir) / ("solution.exe" if sys.platform == "win32" else "solution")
 
         # Compile with g++
@@ -812,7 +845,7 @@ def execute_cpp(
             )
 
         if c_exit_code != 0:
-            if "is not recognized" in c_stderr or c_exit_code == 127:
+            if "is not recognized" in c_stderr or "Executable not found" in c_stderr or c_exit_code == 127:
                 return ExecutionResult(
                     status="unavailable",
                     stdout="",
@@ -822,6 +855,8 @@ def execute_cpp(
                     language="cpp",
                     language_unavailable=True,
                 )
+            if is_instrumented:
+                return execute_cpp(code, stdin_text=stdin_text, timeout=timeout, enable_trace=False)
             return ExecutionResult(
                 status="compile_error",
                 stdout="",
@@ -852,17 +887,23 @@ def execute_cpp(
             language="cpp",
         )
 
+    if enable_trace:
+        clean_stdout, trace_steps = _parse_trace_lines(r_stdout)
+    else:
+        clean_stdout = r_stdout
+        trace_steps = []
+
     status = "ok" if r_exit_code == 0 else "error"
 
     return ExecutionResult(
         status=status,
-        stdout=r_stdout,
+        stdout=clean_stdout,
         stderr=r_stderr,
         exit_code=r_exit_code,
         execution_time_ms=execution_time_ms,
         timed_out=False,
-        trace_steps=[],
-        trace_available=False,
+        trace_steps=trace_steps,
+        trace_available=bool(trace_steps),
         language="cpp",
     )
 
@@ -878,13 +919,14 @@ def execute_code(
     enable_trace: bool = True,
 ) -> ExecutionResult:
     """Unified entry point for running user code across supported languages."""
+    code = (code or "").lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
     lang = language.lower().strip()
     if lang in ("python", "py"):
         return execute_python(code, stdin_text=stdin_text, timeout=timeout, enable_trace=enable_trace)
     elif lang in ("java",):
         return execute_java(code, stdin_text=stdin_text, timeout=timeout, enable_trace=enable_trace)
     elif lang in ("cpp", "c++"):
-        return execute_cpp(code, stdin_text=stdin_text, timeout=timeout)
+        return execute_cpp(code, stdin_text=stdin_text, timeout=timeout, enable_trace=enable_trace)
     else:
         return ExecutionResult(
             status="unavailable",

@@ -1,0 +1,13 @@
+{
+  "id": "two_sum_sorted_py",
+  "category": "array_two_pointers",
+  "mode": "code",
+  "language": "python",
+  "code": "def two_sum_sorted(nums, target):\n    l, r = 0, len(nums) - 1\n    while l < r:\n        s = nums[l] + nums[r]\n        if s == target:\n            return [l, r]\n        elif s < target:\n            l += 1\n        else:\n            r -= 1\n    return []\nprint(two_sum_sorted([2, 7, 11, 15], 9))\n",
+  "sampleInput": "[2, 7, 11, 15], 9",
+  "expectedPanels": [
+    "panel-array"
+  ],
+  "expectedOutput": "[0, 1]",
+  "expectedChip": "Two Pointers"
+}

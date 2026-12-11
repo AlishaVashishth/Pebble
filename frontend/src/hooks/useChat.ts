@@ -490,7 +490,13 @@ export function useChat() {
       };
 
       try {
-        const response = await askPebble(trimmed, preferredLang, controller.signal);
+        let convIdForAsk = effectiveSessionId;
+        if (createdPromise) {
+          const createdId = await createdPromise;
+          if (createdId) convIdForAsk = createdId;
+        }
+        const validConvId = UUID_REGEX.test(convIdForAsk) ? convIdForAsk : undefined;
+        const response = await askPebble(trimmed, preferredLang, controller.signal, validConvId);
         const reply = formatAskResponse(response);
 
         if (!controller.signal.aborted) {

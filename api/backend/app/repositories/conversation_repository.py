@@ -113,6 +113,56 @@ class ConversationRepository:
         return msg
 
     @classmethod
+    def get_pending_offer(
+        cls,
+        db: Session,
+        conversation_id: Union[uuid.UUID, str],
+        user_id: Union[uuid.UUID, str],
+    ) -> Optional[dict]:
+        """Return pending_video_offer for an owned conversation, or None."""
+        conv = cls.get_by_id(db, conversation_id, user_id)
+        if not conv or not conv.pending_video_offer:
+            return None
+        return dict(conv.pending_video_offer)
+
+    @classmethod
+    def set_pending_offer(
+        cls,
+        db: Session,
+        conversation_id: Union[uuid.UUID, str],
+        user_id: Union[uuid.UUID, str],
+        offer: dict,
+    ) -> Optional[dict]:
+        """Store pending_video_offer on an owned conversation with created_at and message_count."""
+        conv = cls.get_by_id(db, conversation_id, user_id)
+        if not conv:
+            return None
+        payload = dict(offer)
+        payload.setdefault("created_at", datetime.now(timezone.utc).isoformat())
+        payload.setdefault("message_count", len(conv.messages) if conv.messages else 0)
+        conv.pending_video_offer = payload
+        db.add(conv)
+        db.commit()
+        db.refresh(conv)
+        return conv.pending_video_offer
+
+    @classmethod
+    def clear_pending_offer(
+        cls,
+        db: Session,
+        conversation_id: Union[uuid.UUID, str],
+        user_id: Union[uuid.UUID, str],
+    ) -> bool:
+        """Clear pending_video_offer on an owned conversation."""
+        conv = cls.get_by_id(db, conversation_id, user_id)
+        if not conv:
+            return False
+        conv.pending_video_offer = None
+        db.add(conv)
+        db.commit()
+        return True
+
+    @classmethod
     def update_title(
         cls,
         db: Session,

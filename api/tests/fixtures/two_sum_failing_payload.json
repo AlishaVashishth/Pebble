@@ -1,0 +1,36 @@
+{
+  "why": "A hash map stores each seen number and its index so we can find complements in O(1) time.",
+  "trace": {
+    "title": "Two Sum",
+    "pattern": "hashmap",
+    "structures": [
+      { "id": "nums", "type": "array", "initial": [2, 7, 11, 15] },
+      { "id": "seen", "type": "hashmap", "initial": {} }
+    ],
+    "steps": [
+      {
+        "narration": "Start at index 0 with value 2; target is 9 so we need 7.",
+        "codeLine": 2,
+        "events": [
+          { "op": "move_pointer", "target": "nums", "pointer": "i", "index": 0 }
+        ]
+      },
+      {
+        "narration": "7 is not in seen, so store 2 -> 0 in the hash map.",
+        "codeLine": 4,
+        "events": [
+          { "op": "map_set", "target": "seen", "key": "2", "value": 0 }
+        ]
+      },
+      "Move to index 1 (value 7) and check if complement 2 is in seen.",
+      {
+        "narration": "2 is in seen at index 0, so return [0, 1].",
+        "codeLine": 5,
+        "events": [
+          { "op": "move_pointer", "target": "nums", "pointer": "i", "index": 1 },
+          { "op": "return_value", "target": "result", "value": [0, 1] }
+        ]
+      }
+    ]
+  }
+}

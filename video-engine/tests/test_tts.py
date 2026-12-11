@@ -35,8 +35,8 @@ def test_sanitize_handles_empty_input():
 @pytest.mark.parametrize(
     ("language", "expected"),
     [
-        ("English", "en-IN-NeerjaNeural"),
-        ("english", "en-IN-NeerjaNeural"),
+        ("English", "en-IN-ArjunNeural"),
+        ("english", "en-IN-ArjunNeural"),
         ("Hindi", "hi-IN-SwaraNeural"),
         ("Spanish", "es-ES-ElviraNeural"),
         ("French", "fr-FR-DeniseNeural"),
@@ -49,9 +49,13 @@ def test_known_languages_map_to_voices(monkeypatch, language, expected):
 
 
 def test_env_voice_overrides_everything(monkeypatch):
-    monkeypatch.setenv("AZURE_SPEECH_VOICE", "en-US-JennyNeural")
-    assert voice_for_language("English") == "en-US-JennyNeural"
-    assert voice_for_language("Klingon") == "en-US-JennyNeural"
+    monkeypatch.setenv("AZURE_SPEECH_VOICE", "en-IN-ArjunNeural")
+    assert voice_for_language("English") == "en-IN-ArjunNeural"
+    assert voice_for_language("Klingon") == "en-IN-ArjunNeural"
+
+    monkeypatch.setenv("AZURE_SPEECH_VOICE", "en-GB-SoniaNeural")
+    assert voice_for_language("English") == "en-GB-SoniaNeural"
+    assert voice_for_language("Hindi") == "en-GB-SoniaNeural"
 
 
 def test_unmapped_language_raises_config_error(monkeypatch):
@@ -73,11 +77,11 @@ def test_synthesize_scene_writes_a_wav(monkeypatch, tmp_path):
     monkeypatch.setattr("pebble.tts._synth_audio", fake_synth)
 
     out = tmp_path / "01_Scene1.wav"
-    duration = synthesize_scene("**Hello** there.", out, "en-IN-NeerjaNeural", SPEECH_SETTINGS)
+    duration = synthesize_scene("**Hello** there.", out, "en-IN-ArjunNeural", SPEECH_SETTINGS)
 
     assert out.exists() and out.stat().st_size > 0
     assert abs(duration - 0.6) < 0.1
-    assert calls == [("Hello there.", "en-IN-NeerjaNeural")]
+    assert calls == [("Hello there.", "en-IN-ArjunNeural")]
 
 
 def test_transient_failure_is_retried(monkeypatch, tmp_path):
@@ -132,7 +136,7 @@ def test_per_sentence_synthesis_records_each_sentence_start(monkeypatch, tmp_pat
 
     out = tmp_path / "01_Scene1.wav"
     duration, sentences = synthesize_scene_sentences(
-        "One. Two. Three.", out, "en-IN-NeerjaNeural", SPEECH_SETTINGS
+        "One. Two. Three.", out, "en-IN-ArjunNeural", SPEECH_SETTINGS
     )
 
     assert calls == ["One.", "Two.", "Three."]

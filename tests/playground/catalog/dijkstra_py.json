@@ -1,0 +1,14 @@
+{
+  "id": "dijkstra_py",
+  "category": "graphs",
+  "mode": "code",
+  "language": "python",
+  "code": "import heapq\ndef dijkstra(n, adj, src):\n    dist = [999999] * n\n    dist[src] = 0\n    pq = [(0, src)]\n    while pq:\n        d, u = heapq.heappop(pq)\n        if d > dist[u]: continue\n        for v, w in adj[u]:\n            if dist[u] + w < dist[v]:\n                dist[v] = dist[u] + w\n                heapq.heappush(pq, (dist[v], v))\n    return dist\nadj = [[(1, 2), (2, 4)], [(2, 1), (3, 7)], [(4, 3)], [(4, 2)], []]\nprint(dijkstra(5, adj, 0))\n",
+  "sampleInput": "",
+  "expectedPanels": [
+    "panel-graph",
+    "panel-pq"
+  ],
+  "expectedOutput": "[0, 2, 3, 9, 6]",
+  "expectedChip": "Dijkstra shortest path"
+}

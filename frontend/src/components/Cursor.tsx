@@ -11,12 +11,10 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
   const dotRef = useRef<HTMLDivElement | null>(null);
   const [delegatedHover, setDelegatedHover] = useState<string | null>(null);
 
-  // Subscribe to hover changes without triggering mousemove renders
+  const explicitHoverTypeRef = useRef<string | null | undefined>(explicitHoverType);
   useEffect(() => {
-    return subscribeHover((type) => {
-      setDelegatedHover(type);
-    });
-  }, []);
+    explicitHoverTypeRef.current = explicitHoverType;
+  }, [explicitHoverType]);
 
   const activeHover =
     explicitHoverType !== undefined && explicitHoverType !== null
@@ -27,6 +25,19 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
   useEffect(() => {
     activeHoverRef.current = activeHover;
   }, [activeHover]);
+
+  // Subscribe to hover changes without triggering mousemove renders
+  useEffect(() => {
+    return subscribeHover((type) => {
+      if (
+        explicitHoverTypeRef.current === undefined ||
+        explicitHoverTypeRef.current === null
+      ) {
+        activeHoverRef.current = type;
+      }
+      setDelegatedHover(type);
+    });
+  }, []);
 
   const pointerRef = useRef({
     x: -100,
@@ -45,17 +56,34 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
     let ringX = -100;
     let ringY = -100;
     let initializedRing = false;
+    let lastDotX = -9999;
+    let lastDotY = -9999;
+    let lastDotOpacity = '';
+    let lastRingOpacity = '';
     let lastTime = performance.now();
     let animId: number;
 
     const handlePointerMove = (e: PointerEvent) => {
-      pointerRef.current.x = e.clientX;
-      pointerRef.current.y = e.clientY;
+      const x = e.clientX;
+      const y = e.clientY;
+      pointerRef.current.x = x;
+      pointerRef.current.y = y;
       pointerRef.current.hasMoved = true;
+
+      // Zero-wait synchronous dot transform update on the compositor layer
+      const hoverOpacity = activeHoverRef.current === 'input' ? '0.75' : '1';
+      if (dotRef.current) {
+        dotRef.current.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`;
+        lastDotX = x;
+        lastDotY = y;
+        if (lastDotOpacity !== hoverOpacity) {
+          dotRef.current.style.opacity = hoverOpacity;
+          lastDotOpacity = hoverOpacity;
+        }
+      }
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
-
     const loop = (now: number) => {
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
@@ -79,12 +107,18 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
           ringY = targetY;
         }
 
-        const hoverOpacity = activeHoverRef.current === 'input' ? '0.25' : '1';
+        const hoverOpacity = activeHoverRef.current === 'input' ? '0.75' : '1';
 
-        // Ultra-low latency: Dot follows instantaneously with 0 delay
         if (dotRef.current) {
-          dotRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%)`;
-          dotRef.current.style.opacity = hoverOpacity;
+          if (targetX !== lastDotX || targetY !== lastDotY) {
+            dotRef.current.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) translate(-50%, -50%)`;
+            lastDotX = targetX;
+            lastDotY = targetY;
+          }
+          if (lastDotOpacity !== hoverOpacity) {
+            dotRef.current.style.opacity = hoverOpacity;
+            lastDotOpacity = hoverOpacity;
+          }
         }
 
         // Delta-time exponential follow (~0.37 at 60Hz, consistent across 60Hz and 120Hz)
@@ -94,7 +128,10 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
 
         if (ringRef.current) {
           ringRef.current.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate(-50%, -50%)`;
-          ringRef.current.style.opacity = hoverOpacity;
+          if (lastRingOpacity !== hoverOpacity) {
+            ringRef.current.style.opacity = hoverOpacity;
+            lastRingOpacity = hoverOpacity;
+          }
         }
       }
 
@@ -114,9 +151,10 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
   const borderColor = defaultColors.cursorRing;
   const fillColor = isExpanded ? defaultColors.cursorFill : 'transparent';
 
-  return (
+ return (
     <div
       className="hidden pointer-events-none md:block fixed inset-0 z-[9999] overflow-hidden select-none"
+      style={{ contain: 'strict' }}
       aria-hidden="true"
     >
       {/* Outer Follower Ring with Snappy Delta-Time Follow */}
@@ -131,6 +169,7 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
           borderColor: borderColor,
           backgroundColor: fillColor,
           boxShadow: isExpanded ? `0 0 16px ${borderColor}` : 'none',
+          contain: 'layout style',
         }}
       />
 
@@ -140,6 +179,7 @@ export const Cursor: React.FC<CursorProps> = ({ hoverType: explicitHoverType }) 
         className="fixed top-0 left-0 w-1.5 h-1.5 rounded-full will-change-transform opacity-0"
         style={{
           backgroundColor: defaultColors.gradientMid,
+          contain: 'strict',
         }}
       />
     </div>

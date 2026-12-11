@@ -28,13 +28,13 @@ Each playbook gives the honest simple way, the real key idea, the picture, and h
 5. BREADTH-FIRST SEARCH (shortest steps, level order, islands, rotting oranges)
    Simple way: try every path.
    Key idea: "We visit everything 1 step away before anything 2 steps away, so the first time we reach a place is the shortest way."
-   Picture: GraphViz, TreeViz or GridViz at LEFT_LANE, QueueViz "waiting" at RIGHT_LANE, chip "steps".
+   Picture: GraphViz, TreeViz or GridViz at=LEFT_LANE with max_width=5.4 and max_height=3.4 (never STAGE), QueueViz "waiting" at=RIGHT_LANE with max_width=5.4, chip "steps". Choose an example where the queue never holds more than 3 items.
    Beats: dequeue the front (it turns amber) / its new neighbours turn amber and enqueue / the finished node turns green / steps chip updates per level.
 
 6. TREE RECURSION, ANSWERS BUBBLE UP (max depth, count nodes, path sum, balanced tree, diameter)
    Simple way: often this IS the solution; then teach "by hand" first: what each node needs from its children.
    Key idea: "Each node only needs one answer from the left and one from the right, then it combines them."
-   Picture: TreeViz at STAGE; optional StackViz "waiting" at RIGHT_LANE for the call stack. Use TreeViz.annotate to write each returned answer beside its node ("height 2", "3 nodes"), so the answers visibly climb up the tree.
+   Picture: TreeViz alone at STAGE. Only if the call stack is essential: TreeViz at LEFT_LANE (max_width=5.4, max_height=3.4) and StackViz "waiting" at RIGHT_LANE, with no annotate. Use TreeViz.annotate to write each returned answer beside its node ("height 2", "3 nodes"), so the answers visibly climb up the tree.
    Beats: the node we are at turns amber / say what it asks its children / a leaf annotates its answer and turns green / the parent combines the two annotations, says the sum out loud, annotates its own answer, turns green.
 
 7. TREE SHORTCUT FROM A SPECIAL SHAPE (count complete tree nodes, BST search, lowest common ancestor in a BST)

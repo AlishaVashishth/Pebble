@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional
 _TRACE_PREFIX = "PEBBLE_TRACE:"
 
 # How many trace steps to capture before stopping
-_MAX_TRACE_STEPS = 600
+_MAX_TRACE_STEPS = 1000
 
 # Variable value repr length limit
 _MAX_REPR_LEN = 120
@@ -41,8 +41,12 @@ def _is_linked_list_node(val: Any) -> bool:
 
 
 def _is_tree_node(val: Any) -> bool:
-    """Check if object behaves like a binary tree node."""
-    if val is None or not hasattr(val, "__dict__"):
+    """Check if object or dict behaves like a binary tree node."""
+    if val is None:
+        return False
+    if isinstance(val, dict):
+        return ("val" in val or "value" in val or "data" in val) and ("left" in val or "right" in val)
+    if not hasattr(val, "__dict__"):
         return False
     d = val.__dict__
     return ("val" in d or "value" in d or "data" in d) and ("left" in d or "right" in d)
@@ -88,9 +92,14 @@ def _extract_tree(root: Any, max_nodes: int = 25) -> List[Dict[str, Any]]:
             continue
         visited_ids.add(node_id)
 
-        val = getattr(curr, "val", getattr(curr, "value", getattr(curr, "data", None)))
-        left = getattr(curr, "left", None)
-        right = getattr(curr, "right", None)
+        if isinstance(curr, dict):
+            val = curr.get("val", curr.get("value", curr.get("data", None)))
+            left = curr.get("left", None)
+            right = curr.get("right", None)
+        else:
+            val = getattr(curr, "val", getattr(curr, "value", getattr(curr, "data", None)))
+            left = getattr(curr, "left", None)
+            right = getattr(curr, "right", None)
 
         left_id = str(id(left)) if left is not None else None
         right_id = str(id(right)) if right is not None else None
@@ -110,44 +119,56 @@ def _extract_tree(root: Any, max_nodes: int = 25) -> List[Dict[str, Any]]:
     return nodes
 
 
-def _safe_repr(value: Any, depth: int = 0) -> Any:
-    """Convert any Python value into a clean JSON-serializable representation."""
-    if depth > 3:
-        return "<nested>"
+def _safe_repr(value: Any, depth: int = 0, ctx: Optional[Dict[str, Any]] = None) -> Any:
+    """Convert any Python value into a clean JSON-serializable object graph."""
+    if ctx is None:
+        ctx = {"ids": {}, "next_id": 1, "nodes": 0}
+    if depth >= 8 or ctx["nodes"] >= 200:
+        return None
     if isinstance(value, (bool, int, float, type(None))):
         return value
     if isinstance(value, str):
         return value[:_MAX_REPR_LEN]
+    if type(value).__name__ == "deque":
+        return {
+            "$type": "queue",
+            "items": [_safe_repr(v, depth + 1, ctx) for v in list(value)[:30]],
+        }
     if isinstance(value, (list, tuple)):
-        return [_safe_repr(v, depth + 1) for v in value[:30]]
+        return [_safe_repr(v, depth + 1, ctx) for v in value[:30]]
     if isinstance(value, dict):
-        return {str(k)[:40]: _safe_repr(v, depth + 1) for k, v in list(value.items())[:20]}
+        return {str(k)[:40]: _safe_repr(v, depth + 1, ctx) for k, v in list(value.items())[:20]}
     if isinstance(value, set):
-        return [_safe_repr(v, depth + 1) for v in list(value)[:30]]
-
-    # Special handling for custom node classes
-    if _is_linked_list_node(value):
-        val = getattr(value, "val", getattr(value, "value", getattr(value, "data", None)))
-        next_obj = getattr(value, "next", None)
         return {
-            "__type__": "ListNode",
-            "val": _safe_repr(val, depth + 1),
-            "has_next": next_obj is not None,
-            "node_id": str(id(value)),
-        }
-    if _is_tree_node(value):
-        val = getattr(value, "val", getattr(value, "value", getattr(value, "data", None)))
-        return {
-            "__type__": "TreeNode",
-            "val": _safe_repr(val, depth + 1),
-            "node_id": str(id(value)),
+            "$type": "set",
+            "items": [_safe_repr(v, depth + 1, ctx) for v in list(value)[:30]],
         }
 
-    try:
-        r = repr(value)
-        return r[:_MAX_REPR_LEN]
-    except Exception:
-        return "<unprintable>"
+    if hasattr(value, "__dict__") and not isinstance(value, type):
+        obj_py_id = id(value)
+        seen_in_step = ctx.setdefault("seen", set())
+        if obj_py_id in seen_in_step:
+            return {"$ref": ctx["ids"][obj_py_id]}
+        if obj_py_id in ctx["ids"]:
+            obj_id = ctx["ids"][obj_py_id]
+        else:
+            obj_id = ctx["next_id"]
+            ctx["next_id"] += 1
+            ctx["ids"][obj_py_id] = obj_id
+        seen_in_step.add(obj_py_id)
+        ctx["nodes"] += 1
+        fields: Dict[str, Any] = {}
+        for k, v in list(vars(value).items())[:20]:
+            if str(k).startswith("_") or callable(v):
+                continue
+            fields[str(k)] = _safe_repr(v, depth + 1, ctx)
+        return {
+            "$id": obj_id,
+            "$class": type(value).__name__,
+            "fields": fields,
+        }
+
+    return f"<{type(value).__name__}>"
 
 
 _SKIP_VARS = frozenset(
@@ -184,17 +205,25 @@ class _PebbleTracer:
         self._last_event: Optional[str] = None
         self._frame_counter: int = 0
         self._active_frames: List[Dict[str, Any]] = []
+        self._obj_ids: Dict[int, int] = {}
+        self._next_obj_id: int = 1
+
+    def _new_ctx(self) -> Dict[str, Any]:
+        # Share stable object IDs across the trace while tracking per-step cycle detection
+        return {"ids": self._obj_ids, "seen": set(), "next_id": self._next_obj_id, "nodes": 0}
 
     def _emit(self, line_no: int, frame: types.FrameType, event: str, arg: Any = None) -> None:
         if self._steps >= _MAX_TRACE_STEPS:
             return
 
         local_vars = frame.f_locals
+        ctx = self._new_ctx()
         filtered = {
-            k: _safe_repr(v)
+            k: _safe_repr(v, 0, ctx)
             for k, v in local_vars.items()
             if k not in _SKIP_VARS and not k.startswith("__") and not _is_skippable_var(v)
         }
+        self._next_obj_id = ctx["next_id"]
 
         # Check for linked list or tree root objects in locals
         linked_lists: Dict[str, Any] = {}

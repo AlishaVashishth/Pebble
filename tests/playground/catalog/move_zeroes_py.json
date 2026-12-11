@@ -1,0 +1,13 @@
+{
+  "id": "move_zeroes_py",
+  "category": "array_two_pointers",
+  "mode": "code",
+  "language": "python",
+  "code": "def move_zeroes(nums):\n    slow = 0\n    for fast in range(len(nums)):\n        if nums[fast] != 0:\n            nums[slow], nums[fast] = nums[fast], nums[slow]\n            slow += 1\n    return nums\nprint(move_zeroes([0, 1, 0, 3, 12]))\n",
+  "sampleInput": "[0,1,0,3,12]",
+  "expectedPanels": [
+    "panel-array"
+  ],
+  "expectedOutput": "[1, 3, 12, 0, 0]",
+  "expectedChip": "Two Pointers"
+}

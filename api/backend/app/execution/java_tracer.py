@@ -22,8 +22,9 @@ _HAS_MAIN_RE = re.compile(r"\bpublic\s+static\s+void\s+main\s*\(")
 # Java primitive, collection, and object types
 _TYPE_PATTERN = (
     r"\b(?:int|long|double|float|boolean|char|String|Integer|Double|Boolean|"
-    r"Map|HashMap|Set|HashSet|List|ArrayList|Stack|Queue|Deque|ArrayDeque|LinkedList)"
-    r"(?:<[^>]+>)?"
+    r"Map|HashMap|Set|HashSet|List|ArrayList|Stack|Queue|Deque|ArrayDeque|LinkedList|PriorityQueue|"
+    r"Node|TreeNode|ListNode|Pair|Edge)"
+    r"(?:<[^<>]*(?:<[^<>]*>[^<>]*)*>)?"
     r"(?:\s*\[\s*\])*"
 )
 
@@ -37,7 +38,8 @@ _FOR_LOOP_VAR_RE = re.compile(
 PEBBLE_JAVA_TRACER_SOURCE = r"""
 class PebbleTracer {
     static int step = 0;
-    static final int MAX_STEPS = 500;
+    static final int MAX_STEPS = 1000;
+    static boolean truncationNotified = false;
     static java.util.List<Frame> callStack = new java.util.ArrayList<>();
     static int frameCounter = 0;
 
@@ -146,18 +148,29 @@ class PebbleTracer {
         emit(line, "line", currentLocals, null);
     }
 
+    private static final class SerializeContext {
+        final java.util.IdentityHashMap<Object, Integer> ids = new java.util.IdentityHashMap<>();
+        int nodeCount = 0;
+        static final int MAX_DEPTH = 8;
+        static final int MAX_NODES = 200;
+    }
+
+    static final java.util.IdentityHashMap<Object, Integer> PERSISTENT_IDS = new java.util.IdentityHashMap<>();
+    static int globalNextId = 1;
+
     private static void emit(int line, String event, java.util.Map<String, Object> locals, Object retVal) {
+        SerializeContext ctx = new SerializeContext();
         StringBuilder sb = new StringBuilder("PEBBLE_TRACE:{\"line_number\":").append(line);
         sb.append(",\"event\":\"").append(event).append("\"");
         if (retVal != null) {
-            sb.append(",\"return_value\":").append(formatVal(retVal));
+            sb.append(",\"return_value\":").append(formatVal(retVal, 0, ctx));
         }
         sb.append(",\"local_vars\":{");
         boolean first = true;
         for (java.util.Map.Entry<String, Object> e : locals.entrySet()) {
             if (!first) sb.append(",");
             first = false;
-            sb.append("\"").append(e.getKey()).append("\":").append(formatVal(e.getValue()));
+            sb.append("\"").append(escapeJson(e.getKey())).append("\":").append(formatVal(e.getValue(), 0, ctx));
         }
         sb.append("}");
 
@@ -166,23 +179,23 @@ class PebbleTracer {
             for (int i = 0; i < callStack.size(); i++) {
                 if (i > 0) sb.append(",");
                 Frame f = callStack.get(i);
-                sb.append("{\"func_name\":\"").append(f.funcName).append("\"");
+                sb.append("{\"func_name\":\"").append(escapeJson(f.funcName)).append("\"");
                 sb.append(",\"depth\":").append(f.depth);
                 sb.append(",\"line_number\":").append(f.line);
-                sb.append(",\"frame_id\":\"").append(f.frameId).append("\"");
+                sb.append(",\"frame_id\":\"").append(escapeJson(f.frameId)).append("\"");
                 if (f.parentFrameId != null) {
-                    sb.append(",\"parent_frame_id\":\"").append(f.parentFrameId).append("\"");
+                    sb.append(",\"parent_frame_id\":\"").append(escapeJson(f.parentFrameId)).append("\"");
                 }
-                sb.append(",\"status\":\"").append(f.status).append("\"");
+                sb.append(",\"status\":\"").append(escapeJson(f.status)).append("\"");
                 if (f.returnValue != null) {
-                    sb.append(",\"return_value\":").append(formatVal(f.returnValue));
+                    sb.append(",\"return_value\":").append(formatVal(f.returnValue, 0, ctx));
                 }
                 sb.append(",\"args\":{");
                 boolean firstArg = true;
                 for (java.util.Map.Entry<String, Object> a : f.args.entrySet()) {
                     if (!firstArg) sb.append(",");
                     firstArg = false;
-                    sb.append("\"").append(a.getKey()).append("\":").append(formatVal(a.getValue()));
+                    sb.append("\"").append(escapeJson(a.getKey())).append("\":").append(formatVal(a.getValue(), 0, ctx));
                 }
                 sb.append("}");
                 sb.append(",\"local_vars\":{");
@@ -190,7 +203,7 @@ class PebbleTracer {
                 for (java.util.Map.Entry<String, Object> l : f.locals.entrySet()) {
                     if (!firstLoc) sb.append(",");
                     firstLoc = false;
-                    sb.append("\"").append(l.getKey()).append("\":").append(formatVal(l.getValue()));
+                    sb.append("\"").append(escapeJson(l.getKey())).append("\":").append(formatVal(l.getValue(), 0, ctx));
                 }
                 sb.append("}");
                 sb.append("}");
@@ -201,8 +214,20 @@ class PebbleTracer {
         System.out.println(sb.toString());
     }
 
-    private static String formatVal(Object val) {
+    private static String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+    }
+
+    private static String formatVal(Object val, int depth, SerializeContext ctx) {
         if (val == null) return "null";
+        if (val instanceof Number || val instanceof Boolean) return String.valueOf(val);
+        if (val instanceof Character) return "\"" + escapeJson(String.valueOf(val)) + "\"";
+        if (val instanceof String) return "\"" + escapeJson((String) val) + "\"";
+        if (depth >= SerializeContext.MAX_DEPTH || ctx.nodeCount >= SerializeContext.MAX_NODES) {
+            return "null";
+        }
+
         if (val instanceof int[]) {
             int[] a = (int[]) val;
             StringBuilder s = new StringBuilder("[");
@@ -217,7 +242,7 @@ class PebbleTracer {
             StringBuilder s = new StringBuilder("[");
             for (int i = 0; i < Math.min(a.length, 30); i++) {
                 if (i > 0) s.append(",");
-                s.append("\"").append(a[i]).append("\"");
+                s.append("\"").append(escapeJson(String.valueOf(a[i]))).append("\"");
             }
             return s.append("]").toString();
         }
@@ -230,9 +255,33 @@ class PebbleTracer {
             }
             return s.append("]").toString();
         }
-        if (val instanceof double[]) return java.util.Arrays.toString((double[]) val);
-        if (val instanceof boolean[]) return java.util.Arrays.toString((boolean[]) val);
-        if (val instanceof Object[]) return java.util.Arrays.deepToString((Object[]) val);
+        if (val instanceof double[]) {
+            double[] a = (double[]) val;
+            StringBuilder s = new StringBuilder("[");
+            for (int i = 0; i < Math.min(a.length, 30); i++) {
+                if (i > 0) s.append(",");
+                s.append(a[i]);
+            }
+            return s.append("]").toString();
+        }
+        if (val instanceof boolean[]) {
+            boolean[] a = (boolean[]) val;
+            StringBuilder s = new StringBuilder("[");
+            for (int i = 0; i < Math.min(a.length, 30); i++) {
+                if (i > 0) s.append(",");
+                s.append(a[i]);
+            }
+            return s.append("]").toString();
+        }
+        if (val instanceof Object[]) {
+            Object[] a = (Object[]) val;
+            StringBuilder s = new StringBuilder("[");
+            for (int i = 0; i < Math.min(a.length, 30); i++) {
+                if (i > 0) s.append(",");
+                s.append(formatVal(a[i], depth + 1, ctx));
+            }
+            return s.append("]").toString();
+        }
         if (val instanceof java.util.Map) {
             java.util.Map<?, ?> m = (java.util.Map<?, ?>) val;
             StringBuilder s = new StringBuilder("{");
@@ -242,9 +291,31 @@ class PebbleTracer {
                 if (count++ >= 20) break;
                 if (!first) s.append(",");
                 first = false;
-                s.append("\"").append(String.valueOf(e.getKey())).append("\":").append(formatVal(e.getValue()));
+                s.append("\"").append(escapeJson(String.valueOf(e.getKey()))).append("\":").append(formatVal(e.getValue(), depth + 1, ctx));
             }
             return s.append("}").toString();
+        }
+        if (val instanceof java.util.PriorityQueue) {
+            java.util.PriorityQueue<?> origPq = (java.util.PriorityQueue<?>) val;
+            java.util.List<Object> ordered = new java.util.ArrayList<>();
+            try {
+                java.util.PriorityQueue<Object> copy = new java.util.PriorityQueue<>(origPq);
+                while (!copy.isEmpty() && ordered.size() < 30) {
+                    ordered.add(copy.poll());
+                }
+            } catch (Throwable ignored) {
+                ordered.addAll(origPq);
+            }
+            return formatTypedCollection("heap", ordered, depth, ctx);
+        }
+        if (val instanceof java.util.Stack) {
+            return formatTypedCollection("stack", (java.util.Collection<?>) val, depth, ctx);
+        }
+        if (val instanceof java.util.Queue || val instanceof java.util.Deque) {
+            return formatTypedCollection("queue", (java.util.Collection<?>) val, depth, ctx);
+        }
+        if (val instanceof java.util.Set) {
+            return formatTypedCollection("set", (java.util.Collection<?>) val, depth, ctx);
         }
         if (val instanceof java.util.Collection) {
             java.util.Collection<?> c = (java.util.Collection<?>) val;
@@ -255,12 +326,65 @@ class PebbleTracer {
                 if (count++ >= 30) break;
                 if (!first) s.append(",");
                 first = false;
-                s.append(formatVal(obj));
+                s.append(formatVal(obj, depth + 1, ctx));
             }
             return s.append("]").toString();
         }
-        if (val instanceof Number || val instanceof Boolean) return String.valueOf(val);
-        return "\"" + String.valueOf(val).replace("\"", "\\\"").replace("\n", "\\n") + "\"";
+
+        // User-defined object: serialize as {"$id":N,"$class":"...","fields":{...}} with persistent $id & cycle-safe $ref
+        Integer existingId = ctx.ids.get(val);
+        if (existingId != null) {
+            return "{\"$ref\":" + existingId + "}";
+        }
+        Integer persistentId = PERSISTENT_IDS.get(val);
+        if (persistentId == null) {
+            persistentId = globalNextId++;
+            PERSISTENT_IDS.put(val, persistentId);
+        }
+        int id = persistentId;
+        ctx.ids.put(val, id);
+        ctx.nodeCount++;
+        String className = val.getClass().getSimpleName();
+        if (className == null || className.isEmpty()) {
+            className = "Object";
+        }
+        StringBuilder s = new StringBuilder("{\"$id\":").append(id)
+            .append(",\"$class\":\"").append(escapeJson(className))
+            .append("\",\"fields\":{");
+        boolean firstField = true;
+        Class<?> cls = val.getClass();
+        while (cls != null && cls != Object.class) {
+            for (java.lang.reflect.Field f : cls.getDeclaredFields()) {
+                int mods = f.getModifiers();
+                if (java.lang.reflect.Modifier.isStatic(mods) || f.isSynthetic() || f.getName().contains("$")) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    Object fVal = f.get(val);
+                    if (!firstField) s.append(",");
+                    firstField = false;
+                    s.append("\"").append(escapeJson(f.getName())).append("\":").append(formatVal(fVal, depth + 1, ctx));
+                } catch (Throwable ignored) {
+                    // Skip inaccessible field cleanly
+                }
+            }
+            cls = cls.getSuperclass();
+        }
+        return s.append("}}").toString();
+    }
+
+    private static String formatTypedCollection(String typeName, java.util.Collection<?> c, int depth, SerializeContext ctx) {
+        StringBuilder s = new StringBuilder("{\"$type\":\"").append(typeName).append("\",\"items\":[");
+        boolean first = true;
+        int count = 0;
+        for (Object obj : c) {
+            if (count++ >= 30) break;
+            if (!first) s.append(",");
+            first = false;
+            s.append(formatVal(obj, depth + 1, ctx));
+        }
+        return s.append("]}").toString();
     }
 }
 """
@@ -292,17 +416,19 @@ def _extract_declared_vars(line: str) -> List[str]:
 
     if ";" in clean or "=" in clean:
         type_match = re.search(
-            r"\b(?:int|long|double|float|boolean|char|String|Integer|Double|Boolean|"
-            r"Map|HashMap|Set|HashSet|List|ArrayList|Stack|Queue|Deque|ArrayDeque|LinkedList)"
-            r"(?:<[^>]+>)?"
-            r"(?:\s*\[\s*\])*\s+([A-Za-z_]\w*)",
+            rf"{_TYPE_PATTERN}\s+([A-Za-z_]\w*)",
             clean,
         )
         if type_match:
             vars_found.append(type_match.group(1))
-            # Check for multiple vars on same line: `int a = 1, b = 2;`
+            # Check for multiple vars on same line: `int a = 1, b = 2;` (ignore args inside `(...)`)
             rest = clean[type_match.end() :]
-            for m in re.finditer(r",\s*([A-Za-z_]\w*)", rest):
+            while "(" in rest and ")" in rest:
+                new_rest = re.sub(r"\([^()]*\)", "", rest)
+                if new_rest == rest:
+                    break
+                rest = new_rest
+            for m in re.finditer(r",\s*([A-Za-z_]\w*)(?!\s*\()", rest):
                 vars_found.append(m.group(1))
 
     return [v for v in vars_found if v not in ("if", "for", "while", "return", "class", "public", "static", "void", "true", "false", "null")]
@@ -321,7 +447,7 @@ def _count_block_braces(line: str) -> Tuple[int, int]:
 
 _METHOD_DECL_RE = re.compile(
     r"^(?:(?:public|private|protected|static|final|\s)+)?\s*"
-    r"([\w<>\[\]]+)\s+"           # return type
+    r"([\w<>\[\],?\s]+?)\s+"       # return type
     r"([A-Za-z_]\w*)\s*"          # method name
     r"\(([^)]*)\)\s*"             # parameters
     r"(?:throws\s+[\w,\s]+)?\s*\{" # optional throws and {
@@ -339,10 +465,12 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
     has_main = bool(_HAS_MAIN_RE.search(source_code))
 
     # If code doesn't define any class, wrap in `public class Main { ... }`
+    wrapper_prefix_lines = 0
     if not _ANY_CLASS_NAME_RE.search(source_code):
         source_code = f"public class Main {{\n    public static void main(String[] args) {{\n{source_code}\n    }}\n}}"
         class_name = "Main"
         has_main = True
+        wrapper_prefix_lines = 2
 
     raw_lines = source_code.splitlines()
     output_lines: List[str] = []
@@ -353,32 +481,71 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
     curr_method: Optional[str] = None
     curr_return_type: Optional[str] = None
     curr_method_depth: int = 0
+    pending_sig: str = ""
 
     for idx, line in enumerate(raw_lines):
-        line_num = idx + 1
+        line_num = max(1, (idx + 1) - wrapper_prefix_lines)
         stripped = line.strip()
 
         open_count, close_count = _count_block_braces(line)
+        if (
+            open_count > 0
+            and open_count == close_count
+            and stripped.endswith(";")
+            and not re.match(r"^(?:if|for|while|else|do|try|catch|finally|switch)\b", stripped)
+        ):
+            # Inline array/collection initializer (e.g. int[][] mat = {{1,2},{3,4}};), not a block scope
+            open_count, close_count = 0, 0
+
+        # Handle multi-line method signatures (e.g. params wrapped across lines)
+        if not in_method and pending_sig:
+            pending_sig = (pending_sig + " " + stripped).strip()
+            if "{" in stripped or ";" in stripped:
+                sig_candidate = pending_sig
+                pending_sig = ""
+            else:
+                sig_candidate = ""
+        elif (
+            not in_method
+            and "(" in stripped
+            and "{" not in stripped
+            and ";" not in stripped
+            and not re.match(r"^(?:if|for|while|switch|catch|//|/\*|\*)", stripped)
+        ):
+            pending_sig = stripped
+            sig_candidate = ""
+        else:
+            sig_candidate = stripped
 
         # Check for method declaration
-        m_decl = _METHOD_DECL_RE.search(stripped)
+        m_decl = _METHOD_DECL_RE.search(sig_candidate) if sig_candidate else None
         method_params: List[str] = []
         is_user_method = False
 
         if m_decl and m_decl.group(2) not in ("if", "while", "for", "switch", "catch"):
             ret_type, m_name, params_str = m_decl.groups()
-            in_method = True
-            curr_method = m_name
-            curr_return_type = ret_type.strip()
-            curr_method_depth = len(scope_stack) + open_count
-            if params_str.strip():
-                for param in params_str.split(","):
-                    tokens = param.strip().split()
-                    if len(tokens) >= 2:
-                        p_name = tokens[-1].replace("[", "").replace("]", "").strip()
-                        if p_name and p_name not in ("if", "for", "while", "class", "public", "static", "void"):
-                            method_params.append(p_name)
-            is_user_method = (m_name != "main")
+            # Skip single-line methods (e.g. compareTo) and Object overrides
+            if close_count >= open_count or m_name in ("compareTo", "equals", "hashCode", "toString"):
+                m_decl = None
+            else:
+                in_method = True
+                curr_method = m_name
+                curr_return_type = ret_type.strip()
+                curr_method_depth = len(scope_stack) + open_count
+                if params_str.strip():
+                    for param in params_str.split(","):
+                        tokens = param.strip().split()
+                        if len(tokens) >= 2:
+                            p_name = tokens[-1].replace("[", "").replace("]", "").strip()
+                            if p_name and p_name not in ("if", "for", "while", "class", "public", "static", "void"):
+                                method_params.append(p_name)
+                is_user_method = (m_name != "main")
+
+        leading_closes = 1 if (stripped.startswith("}") and close_count > 0) else 0
+        for _ in range(leading_closes):
+            if len(scope_stack) > 1:
+                scope_stack.pop()
+        remaining_closes = close_count - leading_closes
 
         for _ in range(open_count):
             scope_stack.append(set())
@@ -387,10 +554,14 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
             for p in method_params:
                 scope_stack[-1].add(p)
 
-        new_vars = _extract_declared_vars(line)
-        for v in new_vars:
-            if scope_stack:
-                scope_stack[-1].add(v)
+        # Do not leak single-line braceless `for (int i = 0; ...)` loop vars or method names into scope
+        is_braceless_for = stripped.startswith("for") and open_count == 0 and close_count == 0
+        if not is_braceless_for and not m_decl:
+            new_vars = _extract_declared_vars(line)
+            target_scope_idx = -1 - open_count if (open_count > close_count and re.search(r"=\s*\{", stripped) and len(scope_stack) > open_count) else -1
+            for v in new_vars:
+                if scope_stack:
+                    scope_stack[target_scope_idx].add(v)
 
         indent = " " * (len(line) - len(stripped))
 
@@ -401,8 +572,10 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
         if curr_method and curr_method != "main":
             if stripped.startswith("return "):
                 expr = stripped[len("return "):].rstrip(";").strip()
-                if curr_return_type != "void":
+                if curr_return_type != "void" and expr != "null":
                     line_to_add = f"{indent}return PebbleTracer.popFrame(\"{curr_method}\", {line_num}, ({expr}));"
+                elif expr == "null":
+                    line_to_add = f"{indent}{{ PebbleTracer.popFrameVoid(\"{curr_method}\", {line_num}); return null; }}"
                 else:
                     line_to_add = f"{indent}{{ PebbleTracer.popFrameVoid(\"{curr_method}\", {line_num}); return; }}"
                 has_return_rewritten = True
@@ -414,8 +587,10 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
                 ret_idx = stripped.find(" return ")
                 prefix = stripped[:ret_idx + len(" return ")]
                 expr = stripped[ret_idx + len(" return "):].rstrip(";").strip()
-                if curr_return_type != "void":
+                if curr_return_type != "void" and expr != "null":
                     pop_call = f"return PebbleTracer.popFrame(\"{curr_method}\", {line_num}, ({expr}));"
+                elif expr == "null":
+                    pop_call = f"{{ PebbleTracer.popFrameVoid(\"{curr_method}\", {line_num}); return null; }}"
                 else:
                     pop_call = f"{{ PebbleTracer.popFrameVoid(\"{curr_method}\", {line_num}); return; }}"
 
@@ -428,6 +603,18 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
                 line_to_add = f"{trace_before}{indent}{prefix[:-len(' return ')]} {pop_call}"
                 has_return_rewritten = True
 
+        # If this line closes a void user method, pop the frame before the closing brace
+        if (
+            in_method
+            and curr_method
+            and curr_method != "main"
+            and curr_return_type == "void"
+            and close_count > 0
+            and (len(scope_stack) - close_count) < curr_method_depth
+            and not has_return_rewritten
+        ):
+            output_lines.append(f'{indent}    PebbleTracer.popFrameVoid("{curr_method}", {line_num});')
+
         output_lines.append(line_to_add)
 
         # If entering a user method, insert pushFrame immediately after the method header
@@ -436,11 +623,11 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
             push_args = ", ".join(f'"{p}", {p}' for p in method_params)
             output_lines.append(f'{push_indent}PebbleTracer.pushFrame("{curr_method}", {line_num}, {push_args});')
 
-        for _ in range(close_count):
+        for _ in range(remaining_closes):
             if len(scope_stack) > 1:
                 scope_stack.pop()
 
-        if len(scope_stack) <= 1:
+        if len(scope_stack) < curr_method_depth or len(scope_stack) <= 1:
             in_method = False
             curr_method = None
 
@@ -462,6 +649,16 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
             and not stripped.startswith("while")
             and not stripped.startswith("if")
         ):
+            continue
+
+        # Do not insert trace() between a braceless `if (...) stmt;` and a following `else`
+        next_non_empty = ""
+        for look_idx in range(idx + 1, len(raw_lines)):
+            cand = raw_lines[look_idx].strip()
+            if cand:
+                next_non_empty = cand
+                break
+        if stripped.endswith(";") and next_non_empty.startswith("else"):
             continue
 
         meaningful_vars = [

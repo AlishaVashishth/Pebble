@@ -49,6 +49,12 @@ export const Footer: React.FC<FooterProps> = ({
           target.scrollIntoView({ behavior: 'smooth' });
         }
       }
+    } else if (
+      href.startsWith('#') &&
+      typeof window !== 'undefined' &&
+      window.location.hash.toLowerCase() === href.toLowerCase()
+    ) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -162,8 +168,8 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
           </div>
 
-          {/* Right Column (3 Staggered Link Columns) */}
-          <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-3 gap-8">
+          {/* Right Column (2 Staggered Link Columns) */}
+          <div className="lg:col-span-6 grid grid-cols-2 gap-8 sm:gap-12 lg:pl-12">
             {footerContent.columns.map((col, colIdx) => (
               <motion.div
                 key={col.title}
@@ -236,6 +242,7 @@ export const Footer: React.FC<FooterProps> = ({
               <a
                 key={item.label}
                 href={item.href}
+                onClick={(e) => handleLinkClick(e, item.href, (item as FooterLinkItem).isAnchor)}
                 onMouseEnter={() => onInteractiveHoverStart?.('link')}
                 onMouseLeave={onInteractiveHoverEnd}
                 className="text-[#55555D] hover:text-[#111113] transition-colors relative inline-block group cursor-pointer"

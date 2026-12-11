@@ -1,0 +1,15 @@
+{
+  "id": "problem_two_sum",
+  "category": "problem_mode",
+  "mode": "problem",
+  "language": "python",
+  "statement": "Two Sum: return indices of two numbers that add up to target.",
+  "code": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        need = target - x\n        if need in seen:\n            return [seen[need], i]\n        seen[x] = i\n    return []\nprint(two_sum([2, 7, 11, 15], 9))\n",
+  "sampleInput": "nums = [2, 7, 11, 15], target = 9",
+  "expectedPanels": [
+    "panel-array",
+    "panel-hashmap"
+  ],
+  "expectedOutput": "[0, 1]",
+  "expectedChip": "Hash map lookup"
+}

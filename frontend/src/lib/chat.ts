@@ -10,9 +10,22 @@
 
 import { request } from "./api.ts"
 
-export const askPebble = (text: string, lang: 'python' | 'java' | 'cpp', signal?: AbortSignal) =>
+export const askPebble = (
+  text: string,
+  lang: 'python' | 'java' | 'cpp',
+  signal?: AbortSignal,
+  conversationId?: string
+) =>
 
-  request<any>('/ask', { method: 'POST', body: { text, programming_language: lang }, signal });
+  request<any>('/ask', {
+    method: 'POST',
+    body: {
+      text,
+      programming_language: lang,
+      ...(conversationId ? { conversation_id: conversationId } : {}),
+    },
+    signal,
+  });
 
 export function formatAskResponse(r: any): string {
 

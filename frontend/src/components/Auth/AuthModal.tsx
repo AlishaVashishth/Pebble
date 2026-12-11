@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { AuthCard } from './AuthCard.tsx';
 
@@ -7,9 +7,9 @@ interface AuthModalProps {
   mode: 'signup' | 'login' | 'closed';
   onClose: () => void;
   onSwitchMode: (mode: 'signup' | 'login') => void;
-  clientX: number;
-  clientY: number;
-  isIdle: boolean;
+  clientX?: number;
+  clientY?: number;
+  isIdle?: boolean;
   onSuccessNavigate?: () => void;
   onHoverStart?: (type?: string) => void;
   onHoverEnd?: () => void;
@@ -20,14 +20,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   mode,
   onClose,
   onSwitchMode,
-  clientX,
-  clientY,
-  isIdle,
   onSuccessNavigate,
   onHoverStart,
   onHoverEnd,
 }) => {
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const [isCardAnimating, setIsCardAnimating] = useState(true);
+
+  useEffect(() => {
+    if (isOpen) {
+      setIsCardAnimating(true);
+    }
+  }, [isOpen]);
 
   const isReducedMotion =
     typeof window !== 'undefined' &&
@@ -100,9 +104,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
           className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 select-none"
           style={{
-            background: 'rgba(236, 236, 238, 0.94)',
-            backdropFilter: 'blur(8px)',
-            WebkitBackdropFilter: 'blur(8px)',
+            background: 'rgba(236, 236, 238, 0.97)',
           }}
           role="dialog"
           aria-modal="true"
@@ -121,7 +123,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             ref={modalRef}
             className="relative z-20 w-full flex justify-center items-center pointer-events-auto"
           >
-            <motion.div
+        <motion.div
               initial={
                 isReducedMotion
                   ? { opacity: 0 }
@@ -137,6 +139,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 duration: 0.7,
                 ease: [0.22, 1, 0.36, 1],
               }}
+              onAnimationComplete={() => setIsCardAnimating(false)}
+              style={{ willChange: isCardAnimating ? 'transform, opacity' : 'auto' }}
               className="flex justify-center"
             >
               <AuthCard
@@ -144,9 +148,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 onClose={onClose}
                 onSwitchMode={onSwitchMode}
                 onSuccessNavigate={onSuccessNavigate}
-                clientX={clientX}
-                clientY={clientY}
-                isIdle={isIdle}
                 onHoverStart={onHoverStart}
                 onHoverEnd={onHoverEnd}
               />

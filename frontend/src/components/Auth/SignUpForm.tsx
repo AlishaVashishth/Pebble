@@ -1,10 +1,13 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Check } from 'lucide-react';
 import { TextField } from './TextField.tsx';
 import { PasswordField } from './PasswordField.tsx';
 import { GoogleButton } from './GoogleButton.tsx';
-import { authContent } from '../../content.ts';
-import { signUp, SignUpParams } from '../../lib/auth.ts';
+import { authContent, legalVersion } from '../../content.ts';
+import { signUp, SignUpParams, saveConsent, getSavedSession } from '../../lib/auth.ts';
 import { ApiError } from '../../lib/api.ts';
+
+const TERMS_REQUIRED_ERROR = 'Please accept the Terms of Service and Privacy Policy to continue.';
 
 interface SignUpFormProps {
   onSuccess: (name: string) => void;
@@ -35,7 +38,7 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
     password: '',
     confirmPassword: '',
   });
-
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -47,6 +50,28 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
   const emailRef = useRef<HTMLInputElement | null>(null);
   const passwordRef = useRef<HTMLInputElement | null>(null);
   const confirmPasswordRef = useRef<HTMLInputElement | null>(null);
+  const termsRef = useRef<HTMLInputElement | null>(null);
+  const googleSignUpPendingRef = useRef(false);
+
+  useEffect(() => {
+    if (googleSignUpPendingRef.current && !isGoogleLoading) {
+      if (getSavedSession() && !externalError) {
+        saveConsent(legalVersion);
+        googleSignUpPendingRef.current = false;
+      } else if (externalError) {
+        googleSignUpPendingRef.current = false;
+      }
+    }
+  }, [isGoogleLoading, externalError]);
+
+  useEffect(() => {
+    return () => {
+      if (googleSignUpPendingRef.current && getSavedSession()) {
+        saveConsent(legalVersion);
+        googleSignUpPendingRef.current = false;
+      }
+    };
+  }, []);
 
   const validateField = (field: keyof typeof formData, value: string): string | undefined => {
     switch (field) {
@@ -100,6 +125,34 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
     setErrors((prev) => ({ ...prev, [field]: err || '' }));
   };
 
+  const handleTermsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const checked = e.target.checked;
+    setAcceptedTerms(checked);
+    setError(null);
+    onClearExternalError?.();
+    setTouched((prev) => ({ ...prev, acceptedTerms: true }));
+    setErrors((prev) => ({
+      ...prev,
+      acceptedTerms: checked ? '' : TERMS_REQUIRED_ERROR,
+    }));
+  };
+
+  const handleGoogleClick = () => {
+    setError(null);
+    onClearExternalError?.();
+
+    if (!acceptedTerms) {
+      setTouched((prev) => ({ ...prev, acceptedTerms: true }));
+      setErrors((prev) => ({ ...prev, acceptedTerms: TERMS_REQUIRED_ERROR }));
+      onTriggerShake();
+      termsRef.current?.focus();
+      return;
+    }
+
+    googleSignUpPendingRef.current = true;
+    onGoogleSignIn();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -110,12 +163,16 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
       const err = validateField(f, formData[f]);
       if (err) newErrors[f] = err;
     });
+    if (!acceptedTerms) {
+      newErrors.acceptedTerms = TERMS_REQUIRED_ERROR;
+    }
 
     setTouched({
       name: true,
       email: true,
       password: true,
       confirmPassword: true,
+      acceptedTerms: true,
     });
     setErrors(newErrors);
 
@@ -129,6 +186,8 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
         passwordRef.current?.focus();
       } else if (newErrors.confirmPassword) {
         confirmPasswordRef.current?.focus();
+      } else if (newErrors.acceptedTerms) {
+        termsRef.current?.focus();
       }
       return;
     }
@@ -141,6 +200,7 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
         password: formData.password,
       };
       const res = await signUp(params);
+      saveConsent(legalVersion);
       onSuccess(res.user.name);
     } catch (err: any) {
       if (import.meta.env.DEV) {
@@ -158,9 +218,13 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
     formData.confirmPassword.length > 0 &&
     formData.confirmPassword === formData.password;
 
+  const basePath = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const termsHref = `${basePath}#terms`;
+  const privacyHref = `${basePath}#privacy`;
+
   return (
-    <form onSubmit={handleSubmit} className="w-full flex flex-col gap-3" noValidate>
-      {/* 4 Fields with 12px gap */}
+    <form onSubmit={handleSubmit} className="w-full flex flex-col gap-2.5" noValidate>
+      {/* 4 Fields */}
       <TextField
         ref={nameRef}
         placeholder={authContent.fields.name.placeholder}
@@ -221,6 +285,102 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
         onHoverEnd={onHoverEnd}
       />
 
+      {/* Required Terms & Privacy Consent Tick-Box */}
+      <div className="flex flex-col gap-1 pt-0.5 select-none">
+        <div className="flex items-start gap-2.5">
+          <label
+            htmlFor="signup-accept-terms"
+            onMouseEnter={() => onHoverStart?.('button')}
+            onMouseLeave={onHoverEnd}
+            className="relative inline-flex items-center justify-center shrink-0 mt-0.5 cursor-pointer"
+          >
+            <input
+              ref={termsRef}
+              id="signup-accept-terms"
+              type="checkbox"
+              checked={acceptedTerms}
+              onChange={handleTermsChange}
+              disabled={isSubmitting || isGoogleLoading}
+              aria-label="I agree to the Terms of Service and Privacy Policy"
+              aria-invalid={Boolean(touched.acceptedTerms && errors.acceptedTerms)}
+              aria-describedby={
+                touched.acceptedTerms && errors.acceptedTerms ? 'signup-terms-error' : undefined
+              }
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className={`relative w-[20px] h-[20px] rounded-[6px] flex items-center justify-center overflow-hidden transition-colors duration-200 peer-focus-visible:ring-2 peer-focus-visible:ring-[#6C5CFF]/45 peer-focus-visible:ring-offset-1 ${acceptedTerms
+                ? 'border border-transparent shadow-[0_2px_8px_rgba(108,92,255,0.28)]'
+                : touched.acceptedTerms && errors.acceptedTerms
+                  ? 'border border-[#D9485F] bg-white'
+                  : 'border border-[#D1D1D9] bg-white hover:border-[#9E9EA8]'
+                }`}
+            >
+              <span
+                className={`absolute inset-0 transition-opacity duration-200 ${acceptedTerms ? 'opacity-100' : 'opacity-0'
+                  }`}
+                style={{ background: 'linear-gradient(135deg, #6C5CFF 0%, #3CC8FF 100%)' }}
+              />
+              <Check
+                className={`relative z-10 w-3.5 h-3.5 text-white stroke-[3] transition-all duration-200 ${acceptedTerms ? 'opacity-100 scale-100' : 'opacity-0 scale-50'
+                  }`}
+              />
+            </span>
+          </label>
+
+          <span className="text-[12px] text-[#55555D] leading-snug">
+            <label
+              htmlFor="signup-accept-terms"
+              onMouseEnter={() => onHoverStart?.('button')}
+              onMouseLeave={onHoverEnd}
+              className="cursor-pointer"
+            >
+              I agree to the{' '}
+            </label>
+            <a
+              href={termsHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onMouseEnter={() => onHoverStart?.('button')}
+              onMouseLeave={onHoverEnd}
+              className="text-[#111113] font-medium hover:underline cursor-pointer"
+            >
+              {authContent.footer.signup.termsLinkText}
+            </a>
+            <label
+              htmlFor="signup-accept-terms"
+              onMouseEnter={() => onHoverStart?.('button')}
+              onMouseLeave={onHoverEnd}
+              className="cursor-pointer"
+            >
+              {' '}
+              and{' '}
+            </label>
+            <a
+              href={privacyHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onMouseEnter={() => onHoverStart?.('button')}
+              onMouseLeave={onHoverEnd}
+              className="text-[#111113] font-medium hover:underline cursor-pointer"
+            >
+              {authContent.footer.signup.privacyLinkText}
+            </a>
+          </span>
+        </div>
+
+        {touched.acceptedTerms && errors.acceptedTerms && (
+          <p
+            id="signup-terms-error"
+            role="alert"
+            className="text-[12px] text-[#D9485F] pl-[30px] leading-tight"
+          >
+            {errors.acceptedTerms}
+          </p>
+        )}
+      </div>
+
       {/* Red Error Alert near submit button */}
       {displayedError && (
         <div
@@ -252,7 +412,7 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
         disabled={isSubmitting || isGoogleLoading}
         onMouseEnter={() => onHoverStart?.('button')}
         onMouseLeave={onHoverEnd}
-        className="w-full h-[48px] rounded-[12px] bg-[#111113] hover:bg-[#222226] text-white text-[15px] font-semibold flex items-center justify-center transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:pointer-events-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#111113]/30"
+        className="w-full h-[44px] rounded-[12px] bg-[#111113] hover:bg-[#222226] text-white text-[15px] font-semibold flex items-center justify-center transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:pointer-events-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#111113]/30"
       >
         {isSubmitting ? (
           <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -270,35 +430,15 @@ export const SignUpForm: React.FC<SignUpFormProps> = ({
 
       {/* Continue with Google */}
       <GoogleButton
-        onClick={onGoogleSignIn}
+        onClick={handleGoogleClick}
         isLoading={isGoogleLoading}
         disabled={isSubmitting}
         onHoverStart={onHoverStart}
         onHoverEnd={onHoverEnd}
       />
 
-      {/* Small Muted Legal Text (12px) */}
-      <div className="flex flex-col items-center gap-1.5 mt-0.5 text-center select-none">
-        <p className="text-[11px] sm:text-[12px] text-[#8A8A90] leading-tight">
-          By signing up, you agree to the{' '}
-          <a
-            href="#"
-            onClick={(e) => e.preventDefault()}
-            className="text-[#111113] font-medium hover:underline"
-          >
-            {authContent.footer.signup.termsLinkText}
-          </a>{' '}
-          and{' '}
-          <a
-            href="#"
-            onClick={(e) => e.preventDefault()}
-            className="text-[#111113] font-medium hover:underline"
-          >
-            {authContent.footer.signup.privacyLinkText}
-          </a>
-          .
-        </p>
-
+      {/* Switch to Log in */}
+      <div className="flex flex-col items-center mt-0.5 text-center select-none">
         <p className="text-[12px] sm:text-[13px] text-[#8A8A90]">
           {authContent.footer.signup.switchPrompt}{' '}
           <button

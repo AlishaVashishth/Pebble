@@ -16,7 +16,7 @@ interface HexTileData {
   initialOpacity: number;
 }
 
-export const HexBackground: React.FC<HexBackgroundProps> = ({
+export const HexBackground: React.FC<HexBackgroundProps> = React.memo(({
   isStatic = false,
 }) => {
   const layerRef = useRef<HTMLDivElement | null>(null);
@@ -163,6 +163,7 @@ export const HexBackground: React.FC<HexBackgroundProps> = ({
         className="w-full h-full relative will-change-transform"
         style={{
           transform: 'translate3d(0px, 0px, 0)',
+          willChange: isStatic ? 'auto' : 'transform',
         }}
       >
         {tiles.map((tile) => (
@@ -179,6 +180,7 @@ export const HexBackground: React.FC<HexBackgroundProps> = ({
                 : `hexBreathe ${tile.duration}s ease-in-out infinite alternate`,
               animationDelay: `${tile.delay}s`,
               opacity: isStatic ? 0.35 : undefined,
+              willChange: isStatic ? 'auto' : 'transform',
             }}
           >
             <svg
@@ -239,4 +241,4 @@ export const HexBackground: React.FC<HexBackgroundProps> = ({
       `}</style>
     </div>
   );
-};
+});
