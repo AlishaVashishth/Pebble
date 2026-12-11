@@ -546,13 +546,19 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
                       </details>
                     );
                   })()}
-                  <div className="flex-1 min-h-0 rounded-2xl bg-[#F7F7F8]/60 border border-black/[0.05] p-3 flex flex-col items-center justify-center overflow-auto min-w-0">
+                  <div
+                    className={`flex-1 min-h-0 rounded-2xl bg-[#F7F7F8]/60 border border-black/[0.05] p-3 flex flex-col items-center justify-center min-w-0 ${
+                      heroZoom === 1 ? 'overflow-hidden' : 'overflow-auto'
+                    }`}
+                  >
                     <div
                       style={{
                         transform: heroZoom === 1 ? undefined : `scale(${heroZoom})`,
                         transformOrigin: 'top center',
                       }}
-                      className="w-full flex flex-col items-center justify-center"
+                      className={`w-full flex flex-col items-center justify-center ${
+                        heroZoom === 1 ? 'h-full min-h-0' : ''
+                      }`}
                     >
                       <StageRenderer pattern={trace.pattern} state={currentState} />
                     </div>

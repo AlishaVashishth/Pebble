@@ -1,0 +1,13 @@
+{
+  "id": "heap_min_py",
+  "category": "heap",
+  "mode": "code",
+  "language": "python",
+  "code": "import heapq\nh = []\nfor x in [5, 2, 8, 1, 4]:\n    heapq.heappush(h, x)\nout = []\nwhile h:\n    out.append(heapq.heappop(h))\nprint(out)\n",
+  "sampleInput": "",
+  "expectedPanels": [
+    "panel-pq"
+  ],
+  "expectedOutput": "[1, 2, 4, 5, 8]",
+  "expectedChip": "Array"
+}

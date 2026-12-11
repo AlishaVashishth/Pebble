@@ -10,7 +10,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "playground:grid": "node src/features/playground/qa/runGrid.mjs",
-    "playground:views": "node src/features/playground/qa/runViews.mjs"
+    "playground:views": "node src/features/playground/qa/runViews.mjs",
+    "playground:debug": "node src/features/playground/qa/runDebug.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

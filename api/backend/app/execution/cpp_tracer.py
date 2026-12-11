@@ -26,7 +26,7 @@ _CPP_TYPE_PATTERN = (
 )
 
 _VAR_DECL_RE = re.compile(
-    rf"^\s*{_CPP_TYPE_PATTERN}\s+([A-Za-z_]\w*)\s*(?:=|;|\[|\()"
+    rf"^\s*{_CPP_TYPE_PATTERN}\s+([A-Za-z_]\w*)\s*(?:=|;|\[)"
 )
 
 _FOR_LOOP_VAR_RE = re.compile(
@@ -41,6 +41,7 @@ _FUNC_DECL_RE = re.compile(
 )
 
 PEBBLE_CPP_TRACER_HEADER = r"""
+#include <algorithm>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -412,6 +413,7 @@ def instrument_cpp_code(source_code: str, stdin_text: str = "") -> Tuple[str, bo
     curr_func_depth = 0
     in_struct_or_class = False
     struct_depth = 0
+    in_init_brace = False
 
     for idx, line in enumerate(raw_lines):
         line_num = max(1, (idx + 1) - wrapper_prefix_lines)
@@ -425,11 +427,14 @@ def instrument_cpp_code(source_code: str, stdin_text: str = "") -> Tuple[str, bo
         ):
             open_count, close_count = 0, 0
 
-        if re.match(r"^(?:struct|class)\s+\w+", stripped) and open_count > close_count:
+        if not in_func and re.match(r"^(?:struct|class)\s+\w+", stripped) and open_count > close_count:
             in_struct_or_class = True
             struct_depth = len(scope_stack) + open_count
 
-        m_func = _FUNC_DECL_RE.search(stripped) if not in_struct_or_class else None
+        if in_func and not in_init_brace and re.search(r"=\s*\{", stripped) and open_count > close_count and not re.match(r"^(?:if|for|while|else|do|switch)\b", stripped):
+            in_init_brace = True
+
+        m_func = _FUNC_DECL_RE.search(stripped) if not in_func else None
         func_params: List[str] = []
         is_user_func = False
         if m_func and m_func.group(2) not in ("if", "while", "for", "switch", "catch"):
@@ -454,7 +459,7 @@ def instrument_cpp_code(source_code: str, stdin_text: str = "") -> Tuple[str, bo
         for _ in range(leading_closes):
             if len(scope_stack) > 1:
                 scope_stack.pop()
-        if in_struct_or_class and len(scope_stack) < struct_depth:
+        if in_struct_or_class and not in_func and len(scope_stack) < struct_depth:
             in_struct_or_class = False
 
         for _ in range(open_count):
@@ -464,7 +469,7 @@ def instrument_cpp_code(source_code: str, stdin_text: str = "") -> Tuple[str, bo
                 scope_stack[-1].add(p)
 
         is_braceless_for = stripped.startswith("for") and open_count == 0 and close_count == 0
-        if not is_braceless_for and not in_struct_or_class:
+        if not is_braceless_for and not m_func and in_func:
             m_var = _VAR_DECL_RE.match(stripped)
             if m_var:
                 vname = m_var.group(1)
@@ -494,7 +499,7 @@ def instrument_cpp_code(source_code: str, stdin_text: str = "") -> Tuple[str, bo
 
         should_trace = (
             in_func
-            and not in_struct_or_class
+            and not in_init_brace
             and stripped
             and not stripped.startswith("//")
             and not stripped.startswith("#")
@@ -505,6 +510,9 @@ def instrument_cpp_code(source_code: str, stdin_text: str = "") -> Tuple[str, bo
             and (stripped.endswith(";") or open_count > close_count)
             and not re.match(r"^(?:else\s*\{|do\s*\{|\{)$", stripped)
         )
+        if in_init_brace and stripped.endswith("};"):
+            in_init_brace = False
+            should_trace = True
         if should_trace:
             active_vars: List[str] = []
             for sc in scope_stack:

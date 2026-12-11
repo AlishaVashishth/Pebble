@@ -416,10 +416,20 @@ export function buildTeachingCaption(
     }
 
     case 'set_value': {
+      if (primary.target === 'recursionTree') {
+        return {
+          doing: 'Expand the recursion call tree with the current subproblem.',
+          why: customWhy || 'Visualize the branching recursive calls.',
+          result: 'Call tree updated.',
+        };
+      }
+      const valText = fmt(primary.value);
       return {
-        doing: `Track ${primary.target} = ${fmt(primary.value)}.`,
+        doing: Array.isArray(primary.value)
+          ? `Populate ${primary.target} with ${valText}.`
+          : `${primary.target} holds ${valText}.`,
         why: customWhy || `Keep ${primary.target} ready for the upcoming condition.`,
-        result: `${primary.target} is ${fmt(primary.value)}.`,
+        result: `${primary.target} is ${valText}.`,
       };
     }
 

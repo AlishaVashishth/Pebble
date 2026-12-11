@@ -94,7 +94,7 @@ function readNodeDisplayVal(node: ObjectGraphNode): unknown {
 
 function isTreeObjectNode(node: ObjectGraphNode): boolean {
   const f = node.fields;
-  return 'left' in f || 'right' in f || Array.isArray(f.children);
+  return 'left' in f || 'right' in f || Array.isArray(f.children) || isRecord(f.children);
 }
 
 function isLinkedListObjectNode(node: ObjectGraphNode): boolean {
@@ -125,6 +125,17 @@ export function reconstructFromLocals(
       const rId = resolveNodeId(node.fields.right);
       if (lId !== null) treeChildIds.add(lId);
       if (rId !== null) treeChildIds.add(rId);
+      if (isRecord(node.fields.children)) {
+        for (const [chKey, chVal] of Object.entries(node.fields.children)) {
+          const cid = resolveNodeId(chVal);
+          if (cid !== null) {
+            treeChildIds.add(cid);
+            if (!nodeLabelsById[String(cid)] || nodeLabelsById[String(cid)] === 'node') {
+              nodeLabelsById[String(cid)] = chKey;
+            }
+          }
+        }
+      }
     }
   }
 
@@ -165,11 +176,26 @@ export function reconstructFromLocals(
       if (!n) continue;
       seen.add(id);
 
-      const lId = resolveNodeId(n.fields.left);
-      const rId = resolveNodeId(n.fields.right);
+      let lId = resolveNodeId(n.fields.left);
+      let rId = resolveNodeId(n.fields.right);
+      if (lId === null && rId === null && isRecord(n.fields.children)) {
+        const childEntries = Object.entries(n.fields.children)
+          .map(([k, v]) => ({ k, id: resolveNodeId(v) }))
+          .filter((e): e is { k: string; id: number } => e.id !== null && nodeById.has(e.id));
+        if (childEntries[0]) {
+          lId = childEntries[0].id;
+          nodeLabelsById[String(lId)] = childEntries[0].k;
+        }
+        if (childEntries[1]) {
+          rId = childEntries[1].id;
+          nodeLabelsById[String(rId)] = childEntries[1].k;
+        }
+      }
+      const rawDisp = readNodeDisplayVal(n);
+      const dispVal = rawDisp === 'node' && nodeLabelsById[String(id)] ? nodeLabelsById[String(id)] : String(rawDisp);
       nodes.push({
         id: String(id),
-        val: String(readNodeDisplayVal(n)),
+        val: dispVal,
         leftId: lId !== null && nodeById.has(lId) ? String(lId) : null,
         rightId: rId !== null && nodeById.has(rId) ? String(rId) : null,
       });

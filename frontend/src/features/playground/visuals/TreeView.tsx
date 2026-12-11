@@ -233,24 +233,24 @@ export const TreeView: React.FC<TreeViewProps> = React.memo(({
 
             const fill =
               nodeState === 'current'
-                ? 'var(--node-current-bg)'
+                ? '#2563EB'
                 : nodeState === 'finalized'
-                ? 'var(--node-finalized-bg)'
+                ? '#047857'
                 : nodeState === 'visited'
-                ? 'var(--node-visited-bg)'
+                ? '#6EE7B7'
                 : nodeState === 'waiting'
-                ? 'var(--node-waiting-bg)'
-                : 'var(--node-unvisited-bg)';
+                ? '#FEF3C7'
+                : '#F4F4F5';
             const stroke =
               nodeState === 'current'
-                ? 'var(--node-current-border)'
+                ? '#1D4ED8'
                 : nodeState === 'finalized'
-                ? 'var(--node-finalized-border)'
+                ? '#064E3B'
                 : nodeState === 'visited'
-                ? 'var(--node-visited-border)'
+                ? '#10B981'
                 : nodeState === 'waiting'
-                ? 'var(--node-waiting-border)'
-                : 'var(--node-unvisited-border)';
+                ? '#F59E0B'
+                : '#D4D4D8';
             const textColor = isCurrent || isFinalized ? '#FFFFFF' : '#111113';
 
             return (

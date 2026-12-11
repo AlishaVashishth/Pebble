@@ -1,0 +1,13 @@
+{
+  "id": "selection_sort_py",
+  "category": "sorting_binary_search",
+  "mode": "code",
+  "language": "python",
+  "code": "arr = [64, 25, 12, 22, 11]\nn = len(arr)\nfor i in range(n):\n    min_idx = i\n    for j in range(i + 1, n):\n        if arr[j] < arr[min_idx]:\n            min_idx = j\n    arr[i], arr[min_idx] = arr[min_idx], arr[i]\nprint(arr)\n",
+  "sampleInput": "",
+  "expectedPanels": [
+    "panel-array"
+  ],
+  "expectedOutput": "[11, 12, 22, 25, 64]",
+  "expectedChip": "Two Pointers"
+}

@@ -116,8 +116,18 @@ class TraceStep(BaseModel):
         default_factory=list,
         description="List of variable names that changed in this step",
     )
+    event_type: Optional[str] = Field(default=None)
+    return_value: Optional[Any] = Field(default=None)
+    call_stack: Optional[List[Dict[str, Any]]] = Field(default=None)
+    tree_view: Optional[List[Dict[str, Any]]] = Field(default=None)
+    graph_view: Optional[Dict[str, Any]] = Field(default=None)
+    linked_list_view: Optional[List[Dict[str, Any]]] = Field(default=None)
+    queue_view: Optional[List[Any]] = Field(default=None)
+    stack_view: Optional[List[Any]] = Field(default=None)
+    hash_map_view: Optional[Dict[str, Any]] = Field(default=None)
+    data_structure: Optional[str] = Field(default=None)
 
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="allow")
 
 
 class ExecuteResponse(BaseModel):

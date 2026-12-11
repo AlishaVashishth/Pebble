@@ -1,0 +1,13 @@
+{
+  "id": "anagrams_map_py",
+  "category": "hashing",
+  "mode": "code",
+  "language": "python",
+  "code": "s = 'anagram'\nt = 'nagaram'\ncount = {}\nfor ch in s:\n    count[ch] = count.get(ch, 0) + 1\nfor ch in t:\n    count[ch] = count.get(ch, 0) - 1\nprint(all(v == 0 for v in count.values()))\n",
+  "sampleInput": "",
+  "expectedPanels": [
+    "panel-hashmap"
+  ],
+  "expectedOutput": "True",
+  "expectedChip": "Hash map lookup"
+}

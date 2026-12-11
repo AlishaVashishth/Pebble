@@ -1,0 +1,13 @@
+{
+  "id": "matrix_rotate_java",
+  "category": "matrix_dp",
+  "mode": "code",
+  "language": "java",
+  "code": "import java.util.*;\npublic class Main {\n    public static void main(String[] args) {\n        int[][] mat = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}};\n        int n = mat.length;\n        for (int i = 0; i < n; i++) {\n            for (int j = i + 1; j < n; j++) {\n                int t = mat[i][j]; mat[i][j] = mat[j][i]; mat[j][i] = t;\n            }\n        }\n        for (int i = 0; i < n; i++) {\n            int l = 0, r = n - 1;\n            while (l < r) { int t = mat[i][l]; mat[i][l] = mat[i][r]; mat[i][r] = t; l++; r--; }\n        }\n        System.out.println(Arrays.deepToString(mat));\n    }\n}\n",
+  "sampleInput": "",
+  "expectedPanels": [
+    "panel-matrix"
+  ],
+  "expectedOutput": "[[7, 4, 1], [8, 5, 2], [9, 6, 3]]",
+  "expectedChip": "Matrix"
+}

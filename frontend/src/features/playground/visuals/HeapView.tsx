@@ -176,7 +176,7 @@ export const HeapView: React.FC<HeapViewProps> = React.memo(
         {/* 2. Underlying Array Strip */}
         <div
           data-testid="heap-array"
-          className="rounded-2xl bg-[#F7F7F8] border border-black/[0.08] p-4 space-y-2.5"
+          className="rounded-2xl bg-[#F7F7F8] border border-black/[0.08] p-4 space-y-2.5 transition-colors duration-200"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm font-semibold uppercase tracking-wider text-[#3F3F46]">
@@ -246,7 +246,7 @@ export const HeapView: React.FC<HeapViewProps> = React.memo(
                             : '#FFFFFF',
                         }}
                         transition={EASE_TRANSITION}
-                        className={`min-w-[44px] min-h-[44px] px-2.5 rounded-xl flex items-center justify-center font-mono text-base font-bold ${
+                        className={`min-w-[44px] min-h-[44px] px-2.5 rounded-xl flex items-center justify-center font-mono text-base font-bold transition-colors duration-200 ${
                           isSorted
                             ? 'border-2 border-emerald-600 text-[#064E3B]'
                             : isSwapped

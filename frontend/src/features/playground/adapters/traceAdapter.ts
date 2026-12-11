@@ -558,7 +558,7 @@ function buildTemplateNarration(
     if (first.target === 'recursionTree') {
       return 'Advance the recursion call tree.';
     }
-    return `Changed ${first.target} to ${formatValue(first.value)}.`;
+    return `${first.target} becomes ${formatValue(first.value)}.`;
   }
 
   if (step.explanation && step.explanation.trim()) return String(sanitizeObjectRef(step.explanation.trim()));
@@ -912,7 +912,7 @@ export function adaptExecutionTrace(
   // Include callStack ONLY when real recursion is present (same user function >= 2 times on stack)
   if (hasUserCallStack) {
     addStruct('callStack', 'recursion', []);
-    if (hasBranchingRecursion && !firstReconTree) {
+    if (!firstReconTree && (hasBranchingRecursion || pattern === 'recursion')) {
       addStruct('recursionTree', 'tree', []);
     }
   }

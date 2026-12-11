@@ -1,0 +1,13 @@
+{
+  "id": "prefix_sum_py",
+  "category": "array_two_pointers",
+  "mode": "code",
+  "language": "python",
+  "code": "nums = [2, 4, 6, 8, 10]\nprefix = [0] * (len(nums) + 1)\nfor i in range(len(nums)):\n    prefix[i + 1] = prefix[i] + nums[i]\nprint(prefix[4] - prefix[1])\n",
+  "sampleInput": "",
+  "expectedPanels": [
+    "panel-array"
+  ],
+  "expectedOutput": "18",
+  "expectedChip": "Two Pointers"
+}

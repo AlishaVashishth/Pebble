@@ -25,7 +25,7 @@ export const HashMapView: React.FC<HashMapViewProps> = React.memo(({
   const pairs = Object.entries(entries);
 
   return (
-    <div data-testid="panel-hashmap" className="space-y-2 rounded-2xl bg-[#F7F7F8] border border-black/[0.06] p-3.5">
+    <div data-testid="panel-hashmap" className="space-y-2 rounded-2xl bg-[#F7F7F8] border border-black/[0.06] p-3.5 transition-colors duration-200">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <span className="text-xs font-semibold uppercase tracking-wider text-[#44444C]">
           {label || 'HashMap'}
@@ -46,7 +46,7 @@ export const HashMapView: React.FC<HashMapViewProps> = React.memo(({
         </div>
       </div>
 
-      <div className="rounded-xl border border-black/[0.06] bg-white overflow-hidden">
+      <div className="rounded-xl border border-black/[0.06] bg-white overflow-hidden transition-colors duration-200">
         <div className="grid grid-cols-2 px-3.5 py-2 bg-[#F7F7F8] border-b border-black/[0.05] text-[11px] font-semibold uppercase tracking-wider text-[#6B6B73]">
           <span>Key</span>
           <span>Value</span>
@@ -78,7 +78,7 @@ export const HashMapView: React.FC<HashMapViewProps> = React.memo(({
                     }}
                     exit={{ opacity: 0, y: -8 }}
                     transition={EASE_TRANSITION}
-                    className={`grid grid-cols-2 px-3.5 py-2 font-mono text-xs items-center ${
+                    className={`grid grid-cols-2 px-3.5 py-2 font-mono text-xs items-center transition-colors duration-200 ${
                       isFound
                         ? 'border-l-2 border-l-emerald-500'
                         : isFlashing
