@@ -1,0 +1,9 @@
+
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://pebble-backend-l5d9.onrender.com/$1"
+    }
+  ]
+}
