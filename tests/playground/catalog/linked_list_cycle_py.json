@@ -1,0 +1,13 @@
+{
+  "id": "linked_list_cycle_py",
+  "category": "linked_lists",
+  "mode": "code",
+  "language": "python",
+  "code": "class ListNode:\n    def __init__(self, val=0, next=None): self.val = val; self.next = next\ndef has_cycle(head):\n    slow = fast = head\n    while fast and fast.next:\n        slow = slow.next\n        fast = fast.next.next\n        if slow == fast: return True\n    return False\nn1, n2, n3 = ListNode(1), ListNode(2), ListNode(3)\nn1.next = n2; n2.next = n3; n3.next = n2\nprint(has_cycle(n1))\n",
+  "sampleInput": "[1,2,3]",
+  "expectedPanels": [
+    "panel-linkedlist"
+  ],
+  "expectedOutput": "True",
+  "expectedChip": "Linked List"
+}

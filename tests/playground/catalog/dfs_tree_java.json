@@ -1,0 +1,16 @@
+{
+  "id": "dfs_tree_java",
+  "category": "trees",
+  "mode": "code",
+  "language": "java",
+  "code": "public class Main {\n    static class Node { int val; Node left, right; Node(int v){ val = v; } }\n    static void dfs(Node curr) {\n        if (curr == null) return;\n        System.out.println(curr.val);\n        dfs(curr.left);\n        dfs(curr.right);\n    }\n    public static void main(String[] args) {\n        Node root = new Node(1);\n        root.left = new Node(2); root.right = new Node(3);\n        root.left.left = new Node(4); root.left.right = new Node(5);\n        root.right.left = new Node(6); root.right.right = new Node(7);\n        dfs(root);\n    }\n}\n",
+  "sampleInput": "[1,2,3,4,5,6,7]",
+  "expectedPanels": [
+    "panel-tree",
+    "panel-callStack",
+    "panel-visited",
+    "panel-outputOrder"
+  ],
+  "expectedOutput": "1 2 4 5 3 6 7",
+  "expectedChip": "DFS (recursion)"
+}

@@ -7,6 +7,8 @@ WHAT TO KEEP EXACTLY
 - The final statement of construct: finish_scene(self). It is provided by the pipeline: never define it, import it, replace it with your own FadeOut, or wrap it in a padding or while loop.
 
 HOW TO FIX THE COMMON CAUSES
+- "unexpected keyword argument 'states'": only ArrayViz accepts states=. Remove it from every other constructor, then before the first beat restore colours with self.play(x.set_state(...), ..., run_time=0.1) (GraphViz: set_node).
+- "setter() takes 2 positional arguments but 3 were given": a method that does not exist on that class was called, usually set_state on a StackViz or QueueViz. Delete that call or use a listed method.
 - "unhashable type: 'list'": TreeViz, GraphViz and LinkedListViz state methods take ONE item. Split the list into several calls inside the same self.play.
 - A kit name reassigned: delete that line and use the kit's name directly.
 - A method that does not exist, or wrong arguments: replace it with a listed kit method (see the allowed API below) that shows the same thing. Never invent a method.
@@ -14,6 +16,7 @@ HOW TO FIX THE COMMON CAUSES
 - A variable holding an animation instead of a structure (x = ArrayViz(...).intro()): build the structure first, then play x.intro().
 - Popping or dequeuing an empty structure: follow the trace's item count.
 - Never add show_title, and never swap self.add(structure) for an intro animation.
+- A queue, stack or map drawn over a graph, tree or array: the main structure was left at STAGE. Move it to at=LEFT_LANE, max_width=5.4, in every scene that has a helper.
 - Layout-audit errors (overlap, off-frame, too wide): put one structure at STAGE with max_width=8.4, or two at LEFT_LANE and RIGHT_LANE with max_width=5.4 each, never two at the same anchor, and remove any raw Manim object that causes the problem. Never shift(), move_to(), next_to() or scale() a kit structure.
 - Timing: give every self.play an explicit run_time and keep the animations after each beat at or under 2 seconds in total.
 

@@ -1,0 +1,14 @@
+{
+  "id": "contains_duplicate_py",
+  "category": "hashing",
+  "mode": "code",
+  "language": "python",
+  "code": "def contains_duplicate(nums):\n    seen = {}\n    for i, x in enumerate(nums):\n        if x in seen:\n            return True\n        seen[x] = i\n    return False\nprint(contains_duplicate([1, 2, 3, 1]))\n",
+  "sampleInput": "[1,2,3,1]",
+  "expectedPanels": [
+    "panel-array",
+    "panel-hashmap"
+  ],
+  "expectedOutput": "True",
+  "expectedChip": "Hash map lookup"
+}

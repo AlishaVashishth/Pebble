@@ -1,0 +1,10 @@
+{
+  "id": "memo_fib_py",
+  "category": "recursion",
+  "language": "python",
+  "mode": "code",
+  "expectedPatternChip": "Recursion",
+  "expectedPanels": ["panel-callStack"],
+  "expectedOutput": "5",
+  "code": "def fib_memo(n, memo=None):\n    if memo is None:\n        memo = {}\n    if n <= 1:\n        return n\n    if n in memo:\n        return memo[n]\n    memo[n] = fib_memo(n - 1, memo) + fib_memo(n - 2, memo)\n    return memo[n]\n\nans = fib_memo(5)\nprint(ans)"
+}

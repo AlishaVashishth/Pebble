@@ -1,0 +1,13 @@
+{
+  "id": "min_size_subarray_py",
+  "category": "sliding_window",
+  "mode": "code",
+  "language": "python",
+  "code": "def min_subarray(target, nums):\n    left, window_sum, best = 0, 0, 999\n    for right in range(len(nums)):\n        window_sum += nums[right]\n        while window_sum >= target:\n            best = min(best, right - left + 1)\n            window_sum -= nums[left]\n            left += 1\n    return 0 if best == 999 else best\nprint(min_subarray(7, [2, 3, 1, 2, 4, 3]))\n",
+  "sampleInput": "7, [2,3,1,2,4,3]",
+  "expectedPanels": [
+    "panel-array"
+  ],
+  "expectedOutput": "2",
+  "expectedChip": "Sliding Window"
+}

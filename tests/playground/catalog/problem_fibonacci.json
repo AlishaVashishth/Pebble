@@ -1,0 +1,15 @@
+{
+  "id": "problem_fibonacci",
+  "category": "problem_mode",
+  "mode": "problem",
+  "language": "python",
+  "statement": "Fibonacci Number: compute fib(5).",
+  "code": "def fib(n):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)\nprint(fib(5))\n",
+  "sampleInput": "n = 5",
+  "expectedPanels": [
+    "panel-recursionTree",
+    "panel-callStack"
+  ],
+  "expectedOutput": "5",
+  "expectedChip": "Recursion"
+}

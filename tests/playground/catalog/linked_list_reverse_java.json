@@ -1,0 +1,10 @@
+{
+  "id": "linked_list_reverse_java",
+  "category": "linked_lists",
+  "language": "java",
+  "mode": "code",
+  "expectedPatternChip": "Linked List",
+  "expectedPanels": ["panel-linkedlist"],
+  "expectedOutput": "3",
+  "code": "public class Main {\n    static class ListNode {\n        int val;\n        ListNode next;\n        ListNode(int v) { this.val = v; }\n    }\n    public static void main(String[] args) {\n        ListNode n1 = new ListNode(1);\n        ListNode n2 = new ListNode(2);\n        ListNode n3 = new ListNode(3);\n        n1.next = n2; n2.next = n3;\n        ListNode prev = null;\n        ListNode curr = n1;\n        while (curr != null) {\n            ListNode nxt = curr.next;\n            curr.next = prev;\n            prev = curr;\n            curr = nxt;\n        }\n        System.out.println(prev.val);\n    }\n}"
+}

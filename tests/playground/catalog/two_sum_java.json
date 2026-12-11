@@ -1,0 +1,14 @@
+{
+  "id": "two_sum_java",
+  "category": "hashing",
+  "mode": "code",
+  "language": "java",
+  "code": "import java.util.*;\npublic class Main {\n    public static int[] twoSum(int[] nums, int target) {\n        Map<Integer, Integer> seen = new HashMap<>();\n        for (int i = 0; i < nums.length; i++) {\n            int need = target - nums[i];\n            if (seen.containsKey(need)) return new int[]{seen.get(need), i};\n            seen.put(nums[i], i);\n        }\n        return new int[]{};\n    }\n    public static void main(String[] args) {\n        int[] nums = {2, 7, 11, 15};\n        System.out.println(Arrays.toString(twoSum(nums, 9)));\n    }\n}\n",
+  "sampleInput": "[2,7,11,15], 9",
+  "expectedPanels": [
+    "panel-array",
+    "panel-hashmap"
+  ],
+  "expectedOutput": "[0, 1]",
+  "expectedChip": "Hash map lookup"
+}

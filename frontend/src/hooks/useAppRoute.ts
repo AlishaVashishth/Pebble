@@ -3,7 +3,13 @@ import { getSavedSession, clearSession } from '../lib/auth.ts';
 import { fetchCurrentUser } from "../lib/auth.ts";
 import { UNAUTHORIZED_EVENT } from "../lib/api.ts";
 
-export type AppRoute = 'landing' | 'home' | 'playground';
+export type AppRoute = 'landing' | 'home' | 'playground' | 'playground-gallery';
+
+const isGalleryUrl = () =>
+  import.meta.env.DEV &&
+  typeof window !== 'undefined' &&
+  (window.location.pathname.toLowerCase() === '/playground/gallery' ||
+    window.location.hash.toLowerCase() === '#playground/gallery');
 
 // When the app script loads: if URL hash is NOT "#home", clear the saved mock session
 // so reloading the landing page always starts fresh and logged out
@@ -17,6 +23,7 @@ export type AppRoute = 'landing' | 'home' | 'playground';
 export function useAppRoute(onNeedLogin?: () => void) {
   const [route, setRoute] = useState<AppRoute>(() => {
     if (typeof window === 'undefined') return 'landing';
+    if (isGalleryUrl()) return 'playground-gallery';
     const hash = window.location.hash.toLowerCase();
     const session = getSavedSession();
     if (hash === '#home' && session) return 'home';
@@ -26,6 +33,10 @@ export function useAppRoute(onNeedLogin?: () => void) {
 
   const syncRoute = useCallback(() => {
     if (typeof window === 'undefined') return;
+    if (isGalleryUrl()) {
+      setRoute('playground-gallery');
+      return;
+    }
     const hash = window.location.hash.toLowerCase();
     const session = getSavedSession();
 

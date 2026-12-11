@@ -1,0 +1,14 @@
+{
+  "id": "two_sum_py",
+  "category": "hashing",
+  "mode": "code",
+  "language": "python",
+  "code": "def two_sum(nums, target):\n    seen = {}\n    for i, x in enumerate(nums):\n        need = target - x\n        if need in seen:\n            return [seen[need], i]\n        seen[x] = i\n    return []\nprint(two_sum([2, 7, 11, 15], 9))\n",
+  "sampleInput": "[2,7,11,15], 9",
+  "expectedPanels": [
+    "panel-array",
+    "panel-hashmap"
+  ],
+  "expectedOutput": "[0, 1]",
+  "expectedChip": "Hash map lookup"
+}

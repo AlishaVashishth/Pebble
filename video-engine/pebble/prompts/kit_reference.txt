@@ -2,7 +2,7 @@ VISUAL KIT (pre-built and already available in your script; never import or rede
 
 STATES (use these strings everywhere): "default" (calm blue-grey: not touched yet), "active" (amber: what we are looking at right now), "good" (green: found / done / correct), "bad" (red: rejected / wrong / bug), "dim" (faded: finished or not needed).
 CONSTANTS (already defined, ready to use, never create them yourself): positions STAGE, LEFT_LANE, RIGHT_LANE; run_time values T_FAST, T_STEP, T_SLOW (about 0.4, 0.7 and 1.1 seconds); colours C_TEXT, C_MUTED, C_ACCENT, C_ACTIVE, C_GOOD, C_BAD, C_BG (only for raw Manim objects).
-LAYOUT ZONES (the kit enforces them; you only pick the lane): title at the top, stage in the middle band, chip row below the stage, caption band at the bottom. A structure never enters the chip or caption band, and two structures never share the stage: the first keeps STAGE, the second is moved to RIGHT_LANE and fitted to max_width=5.4. Main structure: STAGE (alone, max_width=8.4) or LEFT_LANE (with a helper, max_width=5.4). Helper structure: RIGHT_LANE (max_width=5.4).
+LAYOUT ZONES (the kit enforces them; you only pick the lane): title at the top, stage in the middle band, chip row below the stage, caption band at the bottom. A structure never enters the chip or caption band, and two structures must never share the stage. The kit does NOT shrink the first one for you: if it is left at STAGE, the helper is drawn on top of it. With two structures, YOU set at=LEFT_LANE on the first and at=RIGHT_LANE on the second. Main structure: STAGE (alone, max_width=8.4) or LEFT_LANE (with a helper, max_width=5.4). Helper structure: RIGHT_LANE (max_width=5.4).
 
 SCENE HELPERS (call with self; each plays its own animation):
   beat(self, caption)                          shows the caption of the sentence being spoken; one call per narration sentence, in order; the caption is the sentence word for word (at most 65 characters)
@@ -40,6 +40,8 @@ The FIRST time a structure ever appears in the video, use self.play(x.intro(), r
            Chip names are plain words ("nodes counted", "left height"), at most 3 chips, each created with its real starting value; update only names you created.
 
 RULES FOR USING THE KIT
+- states= exists ONLY on ArrayViz. TreeViz, GraphViz, LinkedListViz, GridViz, BarsViz, HeapViz, StackViz, QueueViz and MapViz crash if given states=. To restore colours on them in a later scene: build, self.add, then BEFORE the first beat one call such as self.play(tree.set_state(0, "good"), tree.set_state(1, "good"), run_time=0.1).
+- StackViz and QueueViz have NO set_state, set_node, annotate or pointer. Use only push, pop, enqueue, dequeue and their other listed methods; pass their contents with items= when building.
 - Every method returns an Animation: play one with self.play(x, run_time=...) or several together with self.play(a, b, c, run_time=...). Always pass run_time so the beat stays inside its 2-second budget.
 - Use ONLY the methods listed for each class; never invent methods (for example get_cell, highlight, add_node, set_values, clear do not exist). If a class lacks an operation (for example push or pop on HeapViz), show it with set_state on the new state.
 - Prefer the primary names: StackViz.push/pop, QueueViz.enqueue/dequeue, ArrayViz.set_state. To recolour a whole array pass a list of all indices to set_state.

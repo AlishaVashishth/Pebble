@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.config import get_settings
+from backend.app.core.code_detection import detect_pasted_code
 from backend.app.core.dsa_keywords import contains_dsa_keyword, has_prompt_injection
 from backend.app.db.session import get_db_session
 from backend.app.integrations.video import VideoProvider, get_video_provider
@@ -115,7 +116,13 @@ class VideoService:
         raw_text = req.text if req.text is not None else req.title
         if req.problem_id is None:
             clean_text = (raw_text or "").strip()
-            if not clean_text or has_prompt_injection(clean_text) or not contains_dsa_keyword(clean_text[:300]):
+            is_pasted_code = bool(req.user_code and req.user_code.strip()) or detect_pasted_code(clean_text)[0]
+            has_injection = has_prompt_injection(clean_text) or (
+                bool(req.user_code) and has_prompt_injection(req.user_code)
+            )
+            if not clean_text or has_injection or (
+                not is_pasted_code and not contains_dsa_keyword(clean_text[:300])
+            ):
                 raise HTTPException(
                     status_code=422,
                     detail=OUT_OF_SCOPE_MESSAGE,

@@ -1,0 +1,13 @@
+{
+  "id": "min_stack_py",
+  "category": "stack",
+  "mode": "code",
+  "language": "python",
+  "code": "def run_min_stack():\n    stack = []\n    min_st = []\n    for x in [5, 3, 7, 2]:\n        stack.append(x)\n        min_st.append(x if not min_st else min(x, min_st[-1]))\n    stack.pop()\n    min_st.pop()\n    return min_st[-1]\nprint(run_min_stack())\n",
+  "sampleInput": "",
+  "expectedPanels": [
+    "panel-stack"
+  ],
+  "expectedOutput": "3",
+  "expectedChip": "Recursion"
+}

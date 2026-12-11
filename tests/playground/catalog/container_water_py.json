@@ -1,0 +1,13 @@
+{
+  "id": "container_water_py",
+  "category": "array_two_pointers",
+  "mode": "code",
+  "language": "python",
+  "code": "def max_area(h):\n    l, r, best = 0, len(h) - 1, 0\n    while l < r:\n        best = max(best, min(h[l], h[r]) * (r - l))\n        if h[l] < h[r]:\n            l += 1\n        else:\n            r -= 1\n    return best\nprint(max_area([1, 8, 6, 2, 5, 4, 8, 3, 7]))\n",
+  "sampleInput": "[1,8,6,2,5,4,8,3,7]",
+  "expectedPanels": [
+    "panel-array"
+  ],
+  "expectedOutput": "49",
+  "expectedChip": "Two Pointers"
+}
