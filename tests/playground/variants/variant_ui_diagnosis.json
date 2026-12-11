@@ -1,0 +1,425 @@
+[
+  {
+    "id": "graph_bfs_adj_dict_py",
+    "variant": "bfs_adj_list",
+    "language": "python",
+    "expected_panel": "panel-graph",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-graph",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 4,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "graph_bfs_adj_list_java",
+    "variant": "bfs_adj_list",
+    "language": "java",
+    "expected_panel": "panel-graph",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-graph",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 4,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "graph_bfs_adj_list_cpp",
+    "variant": "bfs_adj_list",
+    "language": "cpp",
+    "expected_panel": "panel-graph",
+    "status": "FAIL",
+    "first_failing_layer": "tracer",
+    "reason": "exec_status=unavailable, steps=0",
+    "panels": [],
+    "null_in_vars": false
+  },
+  {
+    "id": "graph_bfs_adj_matrix_py",
+    "variant": "bfs_adj_matrix",
+    "language": "python",
+    "expected_panel": "panel-graph",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-graph",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 4,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "graph_bfs_edge_list_py",
+    "variant": "bfs_edge_list",
+    "language": "python",
+    "expected_panel": "panel-graph",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-graph",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 4,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "graph_bfs_incremental_py",
+    "variant": "bfs_incremental_isolated",
+    "language": "python",
+    "expected_panel": "panel-graph",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-graph",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 5,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "graph_bfs_string_labels_py",
+    "variant": "bfs_string_labels",
+    "language": "python",
+    "expected_panel": "panel-graph",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-graph",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 5,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "graph_bfs_1_indexed_java",
+    "variant": "bfs_1_indexed",
+    "language": "java",
+    "expected_panel": "panel-graph",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-graph",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 5,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "tree_bfs_hand_py",
+    "variant": "tree_hand_built",
+    "language": "python",
+    "expected_panel": "panel-tree",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-tree",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 5,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "tree_bfs_hand_java",
+    "variant": "tree_hand_built",
+    "language": "java",
+    "expected_panel": "panel-tree",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-tree",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 6,
+    "min_font_px": 9,
+    "null_in_vars": false
+  },
+  {
+    "id": "tree_bfs_cpp",
+    "variant": "tree_hand_built",
+    "language": "cpp",
+    "expected_panel": "panel-tree",
+    "status": "FAIL",
+    "first_failing_layer": "tracer",
+    "reason": "exec_status=unavailable, steps=0",
+    "panels": [],
+    "null_in_vars": false
+  },
+  {
+    "id": "tree_bst_insert_java",
+    "variant": "tree_bst_insert",
+    "language": "java",
+    "expected_panel": "panel-tree",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-tree",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 5,
+    "min_font_px": 11,
+    "null_in_vars": false
+  },
+  {
+    "id": "tree_level_array_py",
+    "variant": "tree_level_order_array",
+    "language": "python",
+    "expected_panel": "panel-tree",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-tree",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 4,
+    "min_font_px": 11,
+    "null_in_vars": false
+  },
+  {
+    "id": "tree_dict_py",
+    "variant": "tree_dict",
+    "language": "python",
+    "expected_panel": "panel-tree",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-tree",
+      "panel-queue",
+      "panel-visited",
+      "panel-outputOrder"
+    ],
+    "max_nodes_or_cells": 4,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "heap_heapq_min_py",
+    "variant": "heap_library_min",
+    "language": "python",
+    "expected_panel": "panel-pq",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-pq",
+      "panel-tree"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 11,
+    "null_in_vars": false
+  },
+  {
+    "id": "heap_pq_min_java",
+    "variant": "heap_library_min",
+    "language": "java",
+    "expected_panel": "panel-pq",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-pq",
+      "panel-tree"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 11,
+    "null_in_vars": false
+  },
+  {
+    "id": "heap_pq_min_cpp",
+    "variant": "heap_library_min",
+    "language": "cpp",
+    "expected_panel": "panel-pq",
+    "status": "FAIL",
+    "first_failing_layer": "tracer",
+    "reason": "exec_status=unavailable, steps=0",
+    "panels": [],
+    "null_in_vars": false
+  },
+  {
+    "id": "heap_hand_min_py",
+    "variant": "heap_hand_written",
+    "language": "python",
+    "expected_panel": "panel-pq",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-pq",
+      "panel-tree"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 11,
+    "null_in_vars": false
+  },
+  {
+    "id": "heap_sort_py",
+    "variant": "heap_sort",
+    "language": "python",
+    "expected_panel": "panel-pq",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-pq",
+      "panel-tree"
+    ],
+    "max_nodes_or_cells": 6,
+    "min_font_px": 11,
+    "null_in_vars": false
+  },
+  {
+    "id": "matrix_spiral_py",
+    "variant": "matrix_spiral",
+    "language": "python",
+    "expected_panel": "panel-matrix",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-matrix"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 12,
+    "null_in_vars": false
+  },
+  {
+    "id": "matrix_spiral_java",
+    "variant": "matrix_spiral",
+    "language": "java",
+    "expected_panel": "panel-matrix",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-matrix"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 12,
+    "null_in_vars": false
+  },
+  {
+    "id": "matrix_spiral_cpp",
+    "variant": "matrix_spiral",
+    "language": "cpp",
+    "expected_panel": "panel-matrix",
+    "status": "FAIL",
+    "first_failing_layer": "tracer",
+    "reason": "exec_status=unavailable, steps=0",
+    "panels": [],
+    "null_in_vars": false
+  },
+  {
+    "id": "matrix_rotate_py",
+    "variant": "matrix_rotate",
+    "language": "python",
+    "expected_panel": "panel-matrix",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-matrix"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 12,
+    "null_in_vars": false
+  },
+  {
+    "id": "rec_factorial_py",
+    "variant": "recursion_factorial",
+    "language": "python",
+    "expected_panel": "panel-callStack",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-callStack"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 11,
+    "null_in_vars": false
+  },
+  {
+    "id": "rec_factorial_java_instance",
+    "variant": "recursion_factorial_instance",
+    "language": "java",
+    "expected_panel": "panel-callStack",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-callStack"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 10,
+    "null_in_vars": false
+  },
+  {
+    "id": "rec_factorial_cpp",
+    "variant": "recursion_factorial",
+    "language": "cpp",
+    "expected_panel": "panel-callStack",
+    "status": "FAIL",
+    "first_failing_layer": "tracer",
+    "reason": "exec_status=unavailable, steps=0",
+    "panels": [],
+    "null_in_vars": false
+  },
+  {
+    "id": "rec_sum_digits_py",
+    "variant": "recursion_sum_digits",
+    "language": "python",
+    "expected_panel": "panel-callStack",
+    "status": "OK",
+    "first_failing_layer": "none",
+    "reason": "OK",
+    "panels": [
+      "panel-callStack"
+    ],
+    "max_nodes_or_cells": 0,
+    "min_font_px": 11,
+    "null_in_vars": false
+  }
+]

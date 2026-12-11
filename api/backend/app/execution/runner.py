@@ -33,6 +33,7 @@ from backend.app.execution.schemas import (
     TreeNode,
 )
 from backend.app.execution.java_tracer import instrument_java_code
+from backend.app.execution.cpp_tracer import instrument_cpp_code
 
 logger = logging.getLogger(__name__)
 
@@ -810,13 +811,19 @@ def execute_cpp(
     code: str,
     stdin_text: str = "",
     timeout: int = _DEFAULT_TIMEOUT,
+    enable_trace: bool = True,
 ) -> ExecutionResult:
-    """Execute C++ code in an isolated sandbox subprocess (console output supported)."""
+    """Execute C++ code in an isolated sandbox subprocess with optional source instrumentation."""
     start_time = time.perf_counter()
+
+    if enable_trace:
+        instrumented_code, is_instrumented = instrument_cpp_code(code, stdin_text)
+    else:
+        instrumented_code, is_instrumented = code, False
 
     with tempfile.TemporaryDirectory(prefix="pebble_cpp_") as tmpdir:
         src_file = Path(tmpdir) / "solution.cpp"
-        src_file.write_text(code, encoding="utf-8")
+        src_file.write_text(instrumented_code, encoding="utf-8")
         bin_file = Path(tmpdir) / ("solution.exe" if sys.platform == "win32" else "solution")
 
         # Compile with g++
@@ -838,7 +845,7 @@ def execute_cpp(
             )
 
         if c_exit_code != 0:
-            if "is not recognized" in c_stderr or c_exit_code == 127:
+            if "is not recognized" in c_stderr or "Executable not found" in c_stderr or c_exit_code == 127:
                 return ExecutionResult(
                     status="unavailable",
                     stdout="",
@@ -848,6 +855,8 @@ def execute_cpp(
                     language="cpp",
                     language_unavailable=True,
                 )
+            if is_instrumented:
+                return execute_cpp(code, stdin_text=stdin_text, timeout=timeout, enable_trace=False)
             return ExecutionResult(
                 status="compile_error",
                 stdout="",
@@ -878,17 +887,23 @@ def execute_cpp(
             language="cpp",
         )
 
+    if enable_trace:
+        clean_stdout, trace_steps = _parse_trace_lines(r_stdout)
+    else:
+        clean_stdout = r_stdout
+        trace_steps = []
+
     status = "ok" if r_exit_code == 0 else "error"
 
     return ExecutionResult(
         status=status,
-        stdout=r_stdout,
+        stdout=clean_stdout,
         stderr=r_stderr,
         exit_code=r_exit_code,
         execution_time_ms=execution_time_ms,
         timed_out=False,
-        trace_steps=[],
-        trace_available=False,
+        trace_steps=trace_steps,
+        trace_available=bool(trace_steps),
         language="cpp",
     )
 
@@ -911,7 +926,7 @@ def execute_code(
     elif lang in ("java",):
         return execute_java(code, stdin_text=stdin_text, timeout=timeout, enable_trace=enable_trace)
     elif lang in ("cpp", "c++"):
-        return execute_cpp(code, stdin_text=stdin_text, timeout=timeout)
+        return execute_cpp(code, stdin_text=stdin_text, timeout=timeout, enable_trace=enable_trace)
     else:
         return ExecutionResult(
             status="unavailable",

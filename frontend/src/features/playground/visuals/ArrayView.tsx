@@ -38,7 +38,7 @@ export const ArrayView: React.FC<ArrayViewProps> = React.memo(({
   label,
 }) => {
   const isCompact = items.length > 10;
-  const cellWidth = isCompact ? 42 : 54;
+  const cellWidth = isCompact ? 44 : 54;
   const gap = isCompact ? 6 : 10;
   const stride = cellWidth + gap;
 
@@ -139,12 +139,12 @@ export const ArrayView: React.FC<ArrayViewProps> = React.memo(({
       {(label || (legend && legend.length > 0)) && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           {label && (
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#44444C]">
+            <span className="text-sm font-semibold uppercase tracking-wider text-[#27272A]">
               {label}
             </span>
           )}
           {legend && legend.length > 0 && (
-            <div className="inline-flex items-center gap-3 text-[11px] font-medium text-[#44444C]">
+            <div className="inline-flex items-center gap-3 text-xs font-medium text-[#27272A]">
               {legend.slice(0, 3).map((item) => (
                 <span key={item.label} className="inline-flex items-center gap-1.5">
                   <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${item.swatchClass}`} />
@@ -207,9 +207,7 @@ export const ArrayView: React.FC<ArrayViewProps> = React.memo(({
                       }
                       transition={isSwapped ? SPRING_TRANSITION : EASE_TRANSITION}
                       style={{ width: cellWidth, height: cellWidth }}
-                      className={`rounded-xl flex items-center justify-center font-mono font-semibold border-2 transition-colors duration-200 ${
-                        isCompact ? 'text-xs' : 'text-sm'
-                      } ${
+                      className={`rounded-xl flex items-center justify-center font-mono text-base font-semibold border-2 transition-colors duration-200 ${
                         isFound
                           ? 'bg-emerald-50 text-emerald-900 border-emerald-500 shadow-sm'
                           : isSwapped
@@ -218,12 +216,12 @@ export const ArrayView: React.FC<ArrayViewProps> = React.memo(({
                           ? 'bg-[#6C5CFF]/12 text-[#111113] border-[#6C5CFF] shadow-sm'
                           : isHighlighted
                           ? 'bg-[#3CC8FF]/15 text-[#111113] border-[#3CC8FF]'
-                          : 'bg-white text-[#111113] border-black/[0.08]'
+                          : 'bg-white text-[#111113] border-black/[0.12]'
                       }`}
                     >
                       {formatValue(val)}
                     </motion.div>
-                    <span className="mt-1 font-mono text-[10px] text-[#8A8A90]">
+                    <span className="mt-1 font-mono text-sm text-[#3F3F46]">
                       {idx}
                     </span>
                   </div>

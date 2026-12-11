@@ -14,8 +14,8 @@ export const DryRunCodePane: React.FC<DryRunCodePaneProps> = React.memo(
     const activeRowRef = useRef<HTMLDivElement | null>(null);
 
     const lines = useMemo(() => {
-      const normalized = normalizeCode(code).trimEnd();
-      if (!normalized) return [];
+      const normalized = normalizeCode(code);
+      if (!normalized.trim()) return [];
       return normalized.split('\n');
     }, [code]);
 

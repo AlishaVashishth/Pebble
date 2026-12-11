@@ -78,10 +78,10 @@ export const TreeView: React.FC<TreeViewProps> = React.memo(({
       }
     }
 
-    const colGap = 58;
-    const rowGap = 72;
-    const padX = 40;
-    const padY = 44;
+    const colGap = 64;
+    const rowGap = 76;
+    const padX = 48;
+    const padY = 52;
 
     const posMap = new Map<string, PositionedNode>();
     const posList: PositionedNode[] = [];
@@ -137,39 +137,39 @@ export const TreeView: React.FC<TreeViewProps> = React.memo(({
           '--node-current-border': '#1D4ED8',
           '--node-visited-bg': '#6EE7B7',
           '--node-visited-border': '#10B981',
-          '--node-finalized-bg': '#059669',
-          '--node-finalized-border': '#047857',
+          '--node-finalized-bg': '#047857',
+          '--node-finalized-border': '#064E3B',
         } as React.CSSProperties
       }
       className="w-full h-full flex flex-col min-h-0 overflow-hidden gap-2"
     >
       {label && (
-        <div className="shrink-0 text-xs font-semibold uppercase tracking-wider text-[#44444C]">
+        <div className="shrink-0 text-sm font-semibold uppercase tracking-wider text-[#27272A]">
           {label}
         </div>
       )}
 
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl bg-[#F7F7F8] border border-black/[0.06] p-3.5 gap-2">
-        <div className="shrink-0 inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-[#44444C] px-1">
+        <div className="shrink-0 inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-[#27272A] px-1">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#E4E4E7] border border-black/15" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#E4E4E7] border border-black/30" />
             Unvisited
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-300 border border-dashed border-amber-700" />
             Waiting
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+            <span className="w-2.5 h-2.5 rounded-full bg-blue-600 ring-2 ring-[#3CC8FF]" />
             Current
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#6EE7B7] border border-emerald-500" />
-            Visited
+            <span className="w-2.5 h-2.5 rounded-full bg-[#6EE7B7] border-2 border-emerald-700" />
+            Visited (✓)
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-            Finalized
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-700 ring-1 ring-emerald-900" />
+            Finalized (✓✓)
           </span>
         </div>
 
@@ -259,7 +259,7 @@ export const TreeView: React.FC<TreeViewProps> = React.memo(({
                   <motion.circle
                     cx={x}
                     cy={y}
-                    r={25}
+                    r={29}
                     fill="none"
                     stroke="#3CC8FF"
                     strokeWidth={2.5}
@@ -268,20 +268,32 @@ export const TreeView: React.FC<TreeViewProps> = React.memo(({
                     transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
                   />
                 )}
+                {isFinalized && !isCurrent && (
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={27}
+                    fill="none"
+                    stroke="#064E3B"
+                    strokeWidth={1.5}
+                  />
+                )}
 
                 <motion.circle
                   cx={x}
                   cy={y}
-                  r={19}
+                  r={23}
                   style={{ fill, stroke }}
-                  strokeWidth={2}
+                  strokeWidth={isCurrent ? 3.5 : isFinalized ? 3 : isVisited || isQueued ? 2.5 : 2}
+                  strokeDasharray={nodeState === 'waiting' ? '5 3' : undefined}
                 />
 
                 <text
                   x={x}
-                  y={y + 4}
+                  y={y + 5}
                   textAnchor="middle"
-                  className="font-mono text-xs font-semibold select-none"
+                  fontSize="16"
+                  className="font-mono font-bold select-none"
                   fill={textColor}
                 >
                   {String(node.val)}

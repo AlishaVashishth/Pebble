@@ -421,9 +421,14 @@ def _extract_declared_vars(line: str) -> List[str]:
         )
         if type_match:
             vars_found.append(type_match.group(1))
-            # Check for multiple vars on same line: `int a = 1, b = 2;`
+            # Check for multiple vars on same line: `int a = 1, b = 2;` (ignore args inside `(...)`)
             rest = clean[type_match.end() :]
-            for m in re.finditer(r",\s*([A-Za-z_]\w*)", rest):
+            while "(" in rest and ")" in rest:
+                new_rest = re.sub(r"\([^()]*\)", "", rest)
+                if new_rest == rest:
+                    break
+                rest = new_rest
+            for m in re.finditer(r",\s*([A-Za-z_]\w*)(?!\s*\()", rest):
                 vars_found.append(m.group(1))
 
     return [v for v in vars_found if v not in ("if", "for", "while", "return", "class", "public", "static", "void", "true", "false", "null")]
@@ -476,15 +481,44 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
     curr_method: Optional[str] = None
     curr_return_type: Optional[str] = None
     curr_method_depth: int = 0
+    pending_sig: str = ""
 
     for idx, line in enumerate(raw_lines):
         line_num = max(1, (idx + 1) - wrapper_prefix_lines)
         stripped = line.strip()
 
         open_count, close_count = _count_block_braces(line)
+        if (
+            open_count > 0
+            and open_count == close_count
+            and stripped.endswith(";")
+            and not re.match(r"^(?:if|for|while|else|do|try|catch|finally|switch)\b", stripped)
+        ):
+            # Inline array/collection initializer (e.g. int[][] mat = {{1,2},{3,4}};), not a block scope
+            open_count, close_count = 0, 0
+
+        # Handle multi-line method signatures (e.g. params wrapped across lines)
+        if not in_method and pending_sig:
+            pending_sig = (pending_sig + " " + stripped).strip()
+            if "{" in stripped or ";" in stripped:
+                sig_candidate = pending_sig
+                pending_sig = ""
+            else:
+                sig_candidate = ""
+        elif (
+            not in_method
+            and "(" in stripped
+            and "{" not in stripped
+            and ";" not in stripped
+            and not re.match(r"^(?:if|for|while|switch|catch|//|/\*|\*)", stripped)
+        ):
+            pending_sig = stripped
+            sig_candidate = ""
+        else:
+            sig_candidate = stripped
 
         # Check for method declaration
-        m_decl = _METHOD_DECL_RE.search(stripped)
+        m_decl = _METHOD_DECL_RE.search(sig_candidate) if sig_candidate else None
         method_params: List[str] = []
         is_user_method = False
 
@@ -520,13 +554,14 @@ def instrument_java_code(source_code: str, stdin_text: str = "") -> Tuple[str, s
             for p in method_params:
                 scope_stack[-1].add(p)
 
-        # Do not leak single-line braceless `for (int i = 0; ...)` loop vars into the outer scope
+        # Do not leak single-line braceless `for (int i = 0; ...)` loop vars or method names into scope
         is_braceless_for = stripped.startswith("for") and open_count == 0 and close_count == 0
-        if not is_braceless_for:
+        if not is_braceless_for and not m_decl:
             new_vars = _extract_declared_vars(line)
+            target_scope_idx = -1 - open_count if (open_count > close_count and re.search(r"=\s*\{", stripped) and len(scope_stack) > open_count) else -1
             for v in new_vars:
                 if scope_stack:
-                    scope_stack[-1].add(v)
+                    scope_stack[target_scope_idx].add(v)
 
         indent = " " * (len(line) - len(stripped))
 

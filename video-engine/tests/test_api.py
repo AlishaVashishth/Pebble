@@ -265,7 +265,8 @@ def test_worker_finish_flow_through_the_api(tmp_path, runtime, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_unsupported_language_is_rejected_before_any_work(client, runtime):
+def test_unsupported_language_is_rejected_before_any_work(client, runtime, monkeypatch):
+    monkeypatch.delenv("AZURE_SPEECH_VOICE", raising=False)
     response = client.post(
         "/generate-video",
         json=_payload(preferences={"explanation_language": "Klingon"}),
@@ -303,7 +304,7 @@ def test_preferences_are_case_insensitive_and_empty_defaults_are_accepted(client
 
 
 def test_a_fixed_speech_voice_accepts_any_language(client, monkeypatch):
-    monkeypatch.setenv("AZURE_SPEECH_VOICE", "en-US-JennyNeural")
+    monkeypatch.setenv("AZURE_SPEECH_VOICE", "en-IN-ArjunNeural")
 
     response = client.post(
         "/generate-video",

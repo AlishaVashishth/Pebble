@@ -32,7 +32,7 @@ def test_token_and_character_math():
     # 1M in * 0.25 + 1M out * 2.00 = 2.25 ; reasoning is part of the output count
     assert tracker.total_usd == pytest.approx(2.25)
 
-    tracker.record_tts("Scene1_Intro", 500_000, "en-IN-NeerjaNeural")
+    tracker.record_tts("Scene1_Intro", 500_000, "en-IN-ArjunNeural")
     assert tracker.tts_characters == 500_000
     # 500k characters at 16.00 per 1M = 8.00
     assert tracker.records[1].unit_usd == pytest.approx(8.0)

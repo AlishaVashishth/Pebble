@@ -207,8 +207,56 @@ function isWeightedAdjList(val: unknown): boolean {
 function isHeapList(name: string, val: unknown, code: string): boolean {
   if (!Array.isArray(val)) return false;
   if (/^(pq|heap|min_heap|max_heap)$/i.test(name)) return true;
-  if (new RegExp(`heapq\\.(heappush|heappop)\\s*\\(\\s*${name}\\b`).test(code)) return true;
+  if (new RegExp(`heapq\\.(?:heappush|heappop|heapify|heappushpop|heapreplace)\\s*\\(\\s*${name}\\b`).test(code)) {
+    return true;
+  }
+  // Usage-based detection: binary heap index arithmetic (2*i+1, 2*i+2, (i-1)//2) in code
+  const hasHeapArithmetic =
+    /\b2\s*\*\s*\w+\s*\+\s*1\b/.test(code) &&
+    (/\b2\s*\*\s*\w+\s*\+\s*2\b/.test(code) || /\(\s*\w+\s*-\s*1\s*\)\s*(?:\/\/|\/)\s*2\b/.test(code));
+  if (hasHeapArithmetic && !/^(out|res|result|ans|output|visited|seen)$/i.test(name)) {
+    // Check that elements are scalars/pairs (not a 2D matrix)
+    if (val.length === 0 || !Array.isArray(val[0]) || val[0].length === 2) {
+      return true;
+    }
+  }
   return false;
+}
+
+function isBinaryAdjMatrix(val: unknown, code: string): val is number[][] {
+  if (!isMatrix(val)) return false;
+  const n = val.length;
+  if (n < 2 || val[0].length !== n) return false;
+  const allBinary = val.every((row) => row.every((c) => c === 0 || c === 1));
+  if (!allBinary) return false;
+  // Distinguish adjacency matrix from island/grid flood-fill:
+  // Adjacency matrix has 0 on diagonal and uses queue/visited or adj/graph/mat[u][v]
+  const zeroDiag = val.every((row, i) => row[i] === 0);
+  const hasGridBounds = /\b(?:top|bottom|num_islands|numIslands|islands)\b|grid\[/i.test(code);
+  return zeroDiag && !hasGridBounds && /\b(?:queue|deque|bfs|dfs|visited|vis|adj|graph)\b/i.test(code);
+}
+
+function isUnweightedAdjList(val: unknown): val is Array<Array<number | string>> {
+  if (!Array.isArray(val) || val.length < 2) return false;
+  if (!val.every((row) => Array.isArray(row) && row.every((x) => typeof x === 'number' || typeof x === 'string'))) {
+    return false;
+  }
+  // If row lengths vary (non-rectangular), it's an adjacency list, not a matrix
+  const len0 = val[0].length;
+  return val.some((row) => row.length !== len0);
+}
+
+function isEdgeList(val: unknown, code: string): boolean {
+  if (!Array.isArray(val) || val.length < 2) return false;
+  const allPairs = val.every(
+    (e) =>
+      Array.isArray(e) &&
+      (e.length === 2 || e.length === 3) &&
+      (typeof e[0] === 'number' || typeof e[0] === 'string') &&
+      (typeof e[1] === 'number' || typeof e[1] === 'string')
+  );
+  if (!allPairs) return false;
+  return /\b(?:edge|edges|bfs|dfs|adj|graph|u\s*,\s*v)\b/i.test(code);
 }
 
 function normalizeFrames(rawFrames: Array<Record<string, unknown>> | undefined): IRFrame[] {
@@ -347,21 +395,35 @@ export function rawStepToIRv2(
         continue;
       }
       if ('$id' in obj || '$ref' in obj) continue;
-      // Plain dict -> hashmap (unless already consumed as graph)
+      // Plain dict -> graph (if adjacency-list shaped) or hashmap
       if (!recon.weightedGraph && !(k in (recon.scalars || {}))) {
         const keys = Object.keys(obj).filter((ek) => !ek.startsWith('$'));
         const isAdjDict =
-          keys.length > 0 &&
-          keys.every((ek) => Array.isArray(obj[ek])) &&
-          /^(graph|adj|g)$/i.test(k);
+          keys.length >= 2 &&
+          keys.every(
+            (ek) =>
+              Array.isArray(obj[ek]) &&
+              (obj[ek] as unknown[]).every(
+                (item) =>
+                  typeof item === 'string' ||
+                  typeof item === 'number' ||
+                  (Array.isArray(item) && item.length === 2)
+              )
+          );
         if (isAdjDict && !structures.some((s) => s.kind === 'graph')) {
           const nodeSet = new Set<string>(keys);
           const edges: IREdge[] = [];
           for (const ek of keys) {
             for (const nbr of obj[ek] as unknown[]) {
-              const toStr = String(nbr);
-              nodeSet.add(toStr);
-              edges.push({ from: ek, to: toStr });
+              if (Array.isArray(nbr) && nbr.length === 2) {
+                const toStr = String(nbr[0]);
+                nodeSet.add(toStr);
+                edges.push({ from: ek, to: toStr, weight: Number(nbr[1]) });
+              } else {
+                const toStr = String(nbr);
+                nodeSet.add(toStr);
+                edges.push({ from: ek, to: toStr });
+              }
             }
           }
           structures.push({
@@ -400,6 +462,60 @@ export function rawStepToIRv2(
         usedKeys.add(k);
         continue;
       }
+      if (isBinaryAdjMatrix(v, code) && !structures.some((s) => s.kind === 'graph')) {
+        const nodes: IRNode[] = v.map((_, idx) => ({ id: String(idx), val: String(idx), label: String(idx) }));
+        const edges: IREdge[] = [];
+        for (let r = 0; r < v.length; r++) {
+          for (let c = 0; c < v[r].length; c++) {
+            if (v[r][c] === 1) {
+              edges.push({ from: String(r), to: String(c) });
+            }
+          }
+        }
+        structures.push({ id: k, kind: 'graph', label: k, nodes, edges });
+        usedKeys.add(k);
+        continue;
+      }
+      if (isUnweightedAdjList(v) && !structures.some((s) => s.kind === 'graph')) {
+        const nodeSet = new Set<string>(v.map((_, idx) => String(idx)));
+        const edges: IREdge[] = [];
+        v.forEach((nbrs, u) => {
+          nbrs.forEach((nbr) => {
+            const toStr = String(nbr);
+            nodeSet.add(toStr);
+            edges.push({ from: String(u), to: toStr });
+          });
+        });
+        structures.push({
+          id: k,
+          kind: 'graph',
+          label: k,
+          nodes: Array.from(nodeSet).map((id) => ({ id, val: id, label: id })),
+          edges,
+        });
+        usedKeys.add(k);
+        continue;
+      }
+      if (isEdgeList(v, code) && !structures.some((s) => s.kind === 'graph')) {
+        const nodeSet = new Set<string>();
+        const edges: IREdge[] = [];
+        for (const e of v as Array<Array<number | string>>) {
+          const from = String(e[0]);
+          const to = String(e[1]);
+          nodeSet.add(from);
+          nodeSet.add(to);
+          edges.push(e.length === 3 ? { from, to, weight: Number(e[2]) } : { from, to });
+        }
+        structures.push({
+          id: k,
+          kind: 'graph',
+          label: k,
+          nodes: Array.from(nodeSet).map((id) => ({ id, val: id, label: id })),
+          edges,
+        });
+        usedKeys.add(k);
+        continue;
+      }
       if (isHeapList(k, v, code)) {
         structures.push({ id: k, kind: 'pq', label: k, items: v.map(sanitizeDisplayText) });
       } else if (stackVars.has(k) || /^(stack|st)$/i.test(k)) {
@@ -417,28 +533,39 @@ export function rawStepToIRv2(
     }
   }
 
+  const hasLinkedOrTree = structures.some((s) => s.kind === 'linkedlist' || s.kind === 'tree');
   const vars: IRVar[] = [];
   for (const [k, v] of Object.entries(locals)) {
     if (usedKeys.has(k) || Array.isArray(v)) continue;
+    if (/^(args|scanner|sc|br|_pebble_|__)/.test(k)) continue;
     if (v && typeof v === 'object' && !('$id' in (v as Record<string, unknown>)) && !('$ref' in (v as Record<string, unknown>))) {
       continue;
     }
     const display = sanitizeDisplayText(v);
     const prevDisplay = k in prevVars ? sanitizeDisplayText(prevVars[k]) : undefined;
+    const changed = prevDisplay !== undefined && prevDisplay !== display;
+    const isNullish =
+      v === null ||
+      v === undefined ||
+      /^(null|None|undefined)$/i.test(display);
+    const isStructPtr = hasLinkedOrTree && /^(prev|curr|cur|head|tail|node|root|left|right|slow|fast|ptr)$/i.test(k);
+    if (isNullish && !changed && !isStructPtr) continue;
     vars.push({
       name: k,
       value: display,
       rawValue: v,
-      changed: prevDisplay !== undefined && prevDisplay !== display,
+      changed,
     });
   }
+  vars.sort((a, b) => Number(Boolean(b.changed)) - Number(Boolean(a.changed)));
+  const limitedVars = vars.slice(0, 6);
 
   return {
     line: typeof raw.line_number === 'number' ? raw.line_number : null,
     structures,
     frames: normalizeFrames(raw.call_stack),
     events: [],
-    vars,
+    vars: limitedVars,
   };
 }
 

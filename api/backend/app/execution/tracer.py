@@ -41,8 +41,12 @@ def _is_linked_list_node(val: Any) -> bool:
 
 
 def _is_tree_node(val: Any) -> bool:
-    """Check if object behaves like a binary tree node."""
-    if val is None or not hasattr(val, "__dict__"):
+    """Check if object or dict behaves like a binary tree node."""
+    if val is None:
+        return False
+    if isinstance(val, dict):
+        return ("val" in val or "value" in val or "data" in val) and ("left" in val or "right" in val)
+    if not hasattr(val, "__dict__"):
         return False
     d = val.__dict__
     return ("val" in d or "value" in d or "data" in d) and ("left" in d or "right" in d)
@@ -88,9 +92,14 @@ def _extract_tree(root: Any, max_nodes: int = 25) -> List[Dict[str, Any]]:
             continue
         visited_ids.add(node_id)
 
-        val = getattr(curr, "val", getattr(curr, "value", getattr(curr, "data", None)))
-        left = getattr(curr, "left", None)
-        right = getattr(curr, "right", None)
+        if isinstance(curr, dict):
+            val = curr.get("val", curr.get("value", curr.get("data", None)))
+            left = curr.get("left", None)
+            right = curr.get("right", None)
+        else:
+            val = getattr(curr, "val", getattr(curr, "value", getattr(curr, "data", None)))
+            left = getattr(curr, "left", None)
+            right = getattr(curr, "right", None)
 
         left_id = str(id(left)) if left is not None else None
         right_id = str(id(right)) if right is not None else None

@@ -6,6 +6,7 @@ import { UsePlayerReturn } from '../trace/usePlayer';
 import { containsForbiddenDebugText, formatValue } from '../utils/formatValue';
 import { normalizeCode } from '../utils/normalizeCode';
 import { PlaygroundMode, StageStatus } from '../types';
+import { ConsolePanel } from './ConsolePanel';
 import { DryRunCodePane } from './DryRunCodePane';
 import { NarrationCard } from './NarrationCard';
 import { PlaybackBar } from './PlaybackBar';
@@ -23,6 +24,7 @@ interface VisualizationStageProps {
   whyReason: string | null;
   truncationNote: string | null;
   stdout?: string;
+  isAiSimulated?: boolean;
   isInputCollapsed?: boolean;
   onExpandInput?: () => void;
   player: UsePlayerReturn;
@@ -82,6 +84,7 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
   whyReason,
   truncationNote,
   stdout = '',
+  isAiSimulated = false,
   isInputCollapsed = false,
   onExpandInput,
   player,
@@ -91,6 +94,7 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
   const [loadingMsgIdx, setLoadingMsgIdx] = useState(0);
   const [showWhy, setShowWhy] = useState(false);
   const [isCodeVisible, setIsCodeVisible] = useState(mode === 'code');
+  const [heroZoom, setHeroZoom] = useState<number>(1);
   const [hasForbiddenDomText, setHasForbiddenDomText] = useState(false);
   const stageContainerRef = useRef<HTMLElement | null>(null);
 
@@ -359,6 +363,14 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
                       Incomplete
                     </span>
                   )}
+                  {isAiSimulated && (
+                    <span
+                      data-testid="ai-simulated-badge"
+                      className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold shrink-0"
+                    >
+                      AI-simulated trace (not real execution)
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
@@ -383,15 +395,46 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
                       <span className="hidden sm:inline">Why this visual?</span>
                     </button>
                   )}
+                  <div data-testid="zoom-controls" className="inline-flex items-center rounded-full bg-[#F7F7F8] border border-black/[0.08] p-0.5 text-xs font-mono">
+                    <button
+                      type="button"
+                      data-testid="zoom-out"
+                      aria-label="Zoom out"
+                      onClick={() => setHeroZoom((z) => Math.max(0.6, Number((z - 0.15).toFixed(2))))}
+                      className="px-2 py-0.5 rounded-full hover:bg-white text-[#27272A] cursor-pointer"
+                    >
+                      -
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="zoom-fit"
+                      aria-label="Fit zoom"
+                      onClick={() => setHeroZoom(1)}
+                      className="px-2 py-0.5 rounded-full hover:bg-white text-[#27272A] cursor-pointer"
+                    >
+                      Fit
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="zoom-in"
+                      aria-label="Zoom in"
+                      onClick={() => setHeroZoom((z) => Math.min(1.6, Number((z + 0.15).toFixed(2))))}
+                      className="px-2 py-0.5 rounded-full hover:bg-white text-[#27272A] cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
                   {mode === 'code' && (
                     <button
                       type="button"
+                      data-testid="focus-toggle"
+                      aria-label="Focus mode"
                       onClick={() => setIsCodeVisible((v) => !v)}
                       data-cursor="button"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F7F7F8] border border-black/[0.07] text-xs font-medium text-[#44444C] hover:text-[#111113] hover:bg-black/[0.05] transition-colors duration-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F7F7F8] border border-black/[0.07] text-xs font-medium text-[#27272A] hover:text-[#111113] hover:bg-black/[0.05] transition-colors duration-200 cursor-pointer"
                     >
                       <Code2 className="w-3.5 h-3.5 text-[#6C5CFF]" />
-                      <span>{isCodeVisible ? 'Hide code' : 'Show code'}</span>
+                      <span>{isCodeVisible ? 'Focus' : 'Show code'}</span>
                     </button>
                   )}
                   {isInputCollapsed && onExpandInput && (
@@ -438,7 +481,7 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
                 }`}
               >
                 {isCodeVisible && (
-                  <div className="flex flex-col gap-2.5 min-h-0 min-w-0 overflow-hidden">
+                  <div data-testid="code-pane-wrapper" className="flex flex-col gap-2.5 min-h-0 min-w-0 overflow-hidden">
                     <div className="flex-1 min-h-0 overflow-hidden">
                       <DryRunCodePane
                         code={mode === 'code' ? code : ''}
@@ -447,10 +490,11 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
                         previousLine={previousSnapshot?.codeLine ?? null}
                       />
                     </div>
-                    <div className="shrink-0 max-h-[72px] overflow-hidden">
+                    <div className="shrink-0 max-h-[84px] overflow-hidden">
                       <VariablesStrip
                         structures={currentState.structures}
                         changedScalars={currentState.changedScalars}
+                        activeSourceLine={activeSourceLine}
                       />
                     </div>
                   </div>
@@ -459,13 +503,25 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
                 <div className="flex flex-col gap-2.5 min-h-0 min-w-0 overflow-hidden">
                   {(() => {
                     const initialEntries = trace.structures
-                      .filter((s) => s.type !== 'recursion' && s.id !== 'callStack')
+                      .filter(
+                        (s) =>
+                          s.type !== 'recursion' &&
+                          s.id !== 'callStack' &&
+                          !/^(args|scanner|sc|br|pw|sb|pebble_.*|Solution|Main|sol|System)$/i.test(s.id)
+                      )
                       .slice(0, 4)
                       .map((s) => ({
                         id: s.id,
                         val: formatValue(s.initial),
                       }))
-                      .filter((e) => e.val && e.val !== '[]' && e.val !== '{}');
+                      .filter(
+                        (e) =>
+                          e.val &&
+                          e.val !== '[]' &&
+                          e.val !== '{}' &&
+                          e.val !== '—' &&
+                          !/\b(null|None|undefined|uninitialized)\b/i.test(e.val)
+                      );
                     if (initialEntries.length === 0) return null;
                     return (
                       <details
@@ -490,18 +546,67 @@ export const VisualizationStage: React.FC<VisualizationStageProps> = ({
                       </details>
                     );
                   })()}
-                  <div className="flex-1 min-h-0 rounded-2xl bg-[#F7F7F8]/60 border border-black/[0.05] p-3 flex flex-col items-center justify-center overflow-hidden min-w-0">
-                    <StageRenderer pattern={trace.pattern} state={currentState} />
+                  <div className="flex-1 min-h-0 rounded-2xl bg-[#F7F7F8]/60 border border-black/[0.05] p-3 flex flex-col items-center justify-center overflow-auto min-w-0">
+                    <div
+                      style={{
+                        transform: heroZoom === 1 ? undefined : `scale(${heroZoom})`,
+                        transformOrigin: 'top center',
+                      }}
+                      className="w-full flex flex-col items-center justify-center"
+                    >
+                      <StageRenderer pattern={trace.pattern} state={currentState} />
+                    </div>
                   </div>
 
                   {!isCodeVisible && (
-                    <div className="shrink-0 max-h-[72px] overflow-hidden">
+                    <div className="shrink-0 max-h-[84px] overflow-hidden">
                       <VariablesStrip
                         structures={currentState.structures}
                         changedScalars={currentState.changedScalars}
+                        activeSourceLine={activeSourceLine}
                       />
                     </div>
                   )}
+
+                  {(() => {
+                    const cleanOut = stdout
+                      .split(/\r?\n/)
+                      .filter((l) => !l.trimStart().startsWith('PEBBLE_TRACE:'))
+                      .join('\n')
+                      .trim();
+                    if (!cleanOut) return null;
+                    const outLines = cleanOut.split(/\r?\n/);
+                    const PRINT_RE = /\b(System\.out\.print(?:ln|f)?|console\.log|printf|print)\s*\(|\bcout\s*<</;
+                    const printSteps: number[] = [];
+                    trace.steps.forEach((st, idx) => {
+                      const lineStr = st.codeLine && st.codeLine > 0 ? (codeLines[st.codeLine - 1] ?? '') : '';
+                      if (PRINT_RE.test(lineStr)) printSteps.push(idx);
+                    });
+                    let visibleCount = outLines.length;
+                    let newlyPrintedIndex: number | null = null;
+                    if (!isFinalStep) {
+                      if (printSteps.length > 0) {
+                        const passedPrints = printSteps.filter((idx) => idx <= currentStepIndex).length;
+                        visibleCount = Math.min(
+                          outLines.length,
+                          Math.ceil((passedPrints / printSteps.length) * outLines.length)
+                        );
+                        if (printSteps.includes(currentStepIndex) && visibleCount > 0) {
+                          newlyPrintedIndex = visibleCount - 1;
+                        }
+                      } else {
+                        visibleCount = 0;
+                      }
+                    } else if (outLines.length > 0) {
+                      newlyPrintedIndex = outLines.length - 1;
+                    }
+                    return (
+                      <ConsolePanel
+                        lines={outLines.slice(0, visibleCount)}
+                        newlyPrintedIndex={newlyPrintedIndex}
+                      />
+                    );
+                  })()}
 
                   <NarrationCard
                     stepNumber={currentStepIndex + 1}

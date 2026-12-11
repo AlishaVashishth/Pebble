@@ -160,8 +160,8 @@ export const NarrationCard: React.FC<NarrationCardProps> = ({
   return (
     <div
       aria-live="polite"
-      data-testid={isFinalStep ? (incomplete ? 'stopped-early-banner' : 'output-card') : undefined}
-      className={`w-full min-h-[136px] max-h-[156px] shrink-0 overflow-hidden rounded-2xl border border-l-4 px-4 py-2.5 flex flex-col justify-center ${borderAccent}`}
+      data-testid={isFinalStep ? (incomplete ? 'stopped-early-banner' : 'output-card') : 'narration-card'}
+      className={`w-full min-h-[140px] max-h-[176px] shrink-0 overflow-hidden rounded-2xl border border-l-4 px-4 py-2.5 flex flex-col justify-center ${borderAccent}`}
     >
       {isFinalStep ? (
         <motion.div
@@ -190,11 +190,11 @@ export const NarrationCard: React.FC<NarrationCardProps> = ({
               </div>
 
               {incomplete ? (
-                <div className="text-xs font-medium text-amber-900">
+                <div className="text-[15px] font-medium text-amber-900">
                   Trace stopped early ({incompleteReason || 'step limit reached'}). Partial trace only.
                 </div>
               ) : (
-                <div className="text-xs text-[#111113] line-clamp-2">
+                <div className="text-[15px] text-[#111113] line-clamp-2">
                   {answerSentence}
                   <mark
                     data-testid="answer-mark"
@@ -227,18 +227,18 @@ export const NarrationCard: React.FC<NarrationCardProps> = ({
           )}
         </motion.div>
       ) : (
-        <div className="space-y-1 text-xs leading-snug">
+        <div className="space-y-1 text-[15px] leading-snug">
           <div className="flex items-baseline gap-2">
-            <span className="font-semibold text-[#6C5CFF] w-12 shrink-0">Doing:</span>
+            <span className="font-semibold text-[#4C1D95] w-14 shrink-0">Doing:</span>
             <span className="text-[#111113] font-medium line-clamp-2">{doing}</span>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="font-semibold text-[#44444C] w-12 shrink-0">Why:</span>
-            <span className="text-[#44444C] line-clamp-2">{why}</span>
+            <span className="font-semibold text-[#27272A] w-14 shrink-0">Why:</span>
+            <span className="text-[#27272A] line-clamp-2">{why}</span>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="font-semibold text-[#6B6B73] w-12 shrink-0">Result:</span>
-            <span className="text-[#6B6B73] line-clamp-1">{result}</span>
+            <span className="font-semibold text-[#3F3F46] w-14 shrink-0">Result:</span>
+            <span className="text-[#3F3F46] line-clamp-1">{result}</span>
           </div>
           {cleanStdout && (
             <div className="flex items-center gap-2 pt-0.5">

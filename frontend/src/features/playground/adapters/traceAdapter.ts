@@ -139,9 +139,83 @@ export function parseGraphInput(rawText: string): ParsedGraph | null {
   return null;
 }
 
+function isBinaryAdjMatrixShape(val: unknown, code: string): val is number[][] {
+  if (!is2DArray(val) || val.length < 2) return false;
+  const n = val.length;
+  if (val[0].length !== n) return false;
+  const allBinary = val.every((row) => row.every((c) => c === 0 || c === 1));
+  if (!allBinary) return false;
+  const zeroDiag = val.every((row, i) => row[i] === 0);
+  const hasGridBounds = /\b(?:top|bottom|num_islands|numIslands|islands)\b|grid\[/i.test(code);
+  return zeroDiag && !hasGridBounds && /\b(?:queue|deque|bfs|dfs|visited|vis|adj|graph)\b/i.test(code);
+}
+
+function isUnweightedAdjListShape(val: unknown): val is Array<Array<number | string>> {
+  if (!Array.isArray(val) || val.length < 2) return false;
+  if (!val.every((row) => Array.isArray(row) && row.every((x) => typeof x === 'number' || typeof x === 'string'))) {
+    return false;
+  }
+  const len0 = val[0].length;
+  return val.some((row) => row.length !== len0);
+}
+
+function isEdgeListShape(val: unknown, code: string): val is Array<Array<number | string>> {
+  if (!Array.isArray(val) || val.length < 2) return false;
+  const allPairs = val.every(
+    (e) =>
+      Array.isArray(e) &&
+      (e.length === 2 || e.length === 3) &&
+      (typeof e[0] === 'number' || typeof e[0] === 'string') &&
+      (typeof e[1] === 'number' || typeof e[1] === 'string')
+  );
+  if (!allPairs) return false;
+  return /\b(?:edge|edges|bfs|dfs|adj|graph|u\s*,\s*v)\b/i.test(code);
+}
+
+function extractPlainDictTree(val: unknown): Array<{ id: string; val: string | number; leftId: string | null; rightId: string | null }> | null {
+  if (!isPlainObject(val) || '$id' in val || '$type' in val) return null;
+  if (!('val' in val || 'value' in val || 'data' in val) || !('left' in val || 'right' in val)) return null;
+  const nodes: Array<{ id: string; val: string | number; leftId: string | null; rightId: string | null }> = [];
+  let nextId = 1;
+  const walk = (node: unknown): string | null => {
+    if (!isPlainObject(node)) return null;
+    if (!('val' in node || 'value' in node || 'data' in node)) return null;
+    const id = `map_node_${nextId++}`;
+    const rawVal = node.val ?? node.value ?? node.data ?? '';
+    const leftId = walk(node.left);
+    const rightId = walk(node.right);
+    nodes.push({
+      id,
+      val: typeof rawVal === 'number' ? rawVal : String(rawVal),
+      leftId,
+      rightId,
+    });
+    return id;
+  };
+  walk(val);
+  return nodes.length > 0 ? nodes : null;
+}
+
+function isHeapVariable(name: string, val: unknown, code: string): boolean {
+  if (isPlainObject(val) && val.$type === 'heap' && Array.isArray(val.items)) return true;
+  if (!Array.isArray(val)) return false;
+  if (/^(pq|heap|min_heap|max_heap)$/i.test(name)) return true;
+  if (new RegExp(`\\bheapq\\.(?:heappush|heappop|heapify|heappushpop|heapreplace)\\s*\\(\\s*${name}\\b`).test(code)) {
+    return true;
+  }
+  const hasHeapArithmetic =
+    /\b2\s*\*\s*\w+\s*\+\s*1\b/.test(code) &&
+    (/\b2\s*\*\s*\w+\s*\+\s*2\b/.test(code) || /\(\s*\w+\s*-\s*1\s*\)\s*(?:\/\/|\/)\s*2\b/.test(code));
+  if (hasHeapArithmetic && !/^(out|res|result|ans|output|visited|seen)$/i.test(name)) {
+    if (val.length === 0 || !Array.isArray(val[0])) return true;
+  }
+  return false;
+}
+
 function extractGraphFromSteps(
   rawSteps: LegacyTraceStep[],
-  sampleInput: string
+  sampleInput: string,
+  code: string = ''
 ): ParsedGraph | null {
   const fromView = rawSteps.find((s) => s.graph_view && s.graph_view.nodes.length > 0)?.graph_view;
   if (fromView) {
@@ -151,9 +225,49 @@ function extractGraphFromSteps(
     };
   }
 
-  for (const s of rawSteps) {
+  // Scan in reverse so incremental edge-additions yield the fullest graph
+  for (let idx = rawSteps.length - 1; idx >= 0; idx--) {
+    const s = rawSteps[idx];
     for (const [k, v] of Object.entries(s.local_vars || {})) {
-      if (/(graph|adj|edges)/i.test(k) && (isPlainObject(v) || is2DArray(v))) {
+      if (isPlainObject(v) && !('$id' in v) && !('$type' in v)) {
+        const keys = Object.keys(v);
+        const isAdjDict =
+          keys.length >= 2 &&
+          keys.every(
+            (ek) =>
+              Array.isArray(v[ek]) &&
+              (v[ek] as unknown[]).every(
+                (item) => typeof item === 'string' || typeof item === 'number' || (Array.isArray(item) && item.length === 2)
+              )
+          );
+        if (isAdjDict) {
+          const parsed = parseGraphInput(JSON.stringify(v));
+          if (parsed) return parsed;
+        }
+      }
+      if (isBinaryAdjMatrixShape(v, code)) {
+        const nodes = v.map((_, i) => ({ id: String(i), label: String(i) }));
+        const edges: Array<{ from: string; to: string }> = [];
+        for (let r = 0; r < v.length; r++) {
+          for (let c = 0; c < v[r].length; c++) {
+            if (v[r][c] === 1) edges.push({ from: String(r), to: String(c) });
+          }
+        }
+        return { nodes, edges };
+      }
+      if (isUnweightedAdjListShape(v)) {
+        const nodeSet = new Set<string>(v.map((_, i) => String(i)));
+        const edges: Array<{ from: string; to: string }> = [];
+        v.forEach((nbrs, u) => {
+          nbrs.forEach((nbr) => {
+            const to = String(nbr);
+            nodeSet.add(to);
+            edges.push({ from: String(u), to });
+          });
+        });
+        return { nodes: Array.from(nodeSet).map((id) => ({ id, label: id })), edges };
+      }
+      if (isEdgeListShape(v, code) || (/(graph|adj|edges)/i.test(k) && (isPlainObject(v) || is2DArray(v)))) {
         const parsed = parseGraphInput(JSON.stringify(v));
         if (parsed) return parsed;
       }
@@ -182,13 +296,17 @@ export function detectPattern(rawSteps: LegacyTraceStep[], code: string): TraceP
     return 'dijkstra';
   }
 
+  const hasGraph =
+    rawSteps.some((s) => s.graph_view && s.graph_view.nodes.length > 0) ||
+    extractGraphFromSteps(rawSteps, '', code) !== null;
+
   const hasQueue =
     hasReconstructedQueue ||
     rawSteps.some((s) => s.queue_view && s.queue_view.length > 0);
   const usesDequeOrQueue = /\b(deque|Queue|ArrayDeque|LinkedList|popleft|poll\s*\(|pop\(0\))\b/.test(code);
   const usesVisitedOrBfsLoop = /\b(visited|seen|isEmpty|while\s+q)\b/.test(code);
 
-  if (hasQueue && (hasReconstructedTree || usesVisitedOrBfsLoop || rawSteps.some((s) => s.graph_view))) {
+  if (hasQueue && (hasReconstructedTree || usesVisitedOrBfsLoop || hasGraph)) {
     return 'queue_bfs';
   }
   if (usesDequeOrQueue && usesVisitedOrBfsLoop) {
@@ -197,13 +315,20 @@ export function detectPattern(rawSteps: LegacyTraceStep[], code: string): TraceP
 
   if (hasReconstructedList) return 'linkedlist';
 
-  const hasTree = hasReconstructedTree || rawSteps.some((s) => s.tree_view && s.tree_view.length > 0);
+  const hasTree =
+    hasReconstructedTree ||
+    rawSteps.some((s) => s.tree_view && s.tree_view.length > 0) ||
+    rawSteps.some((s) => Object.values(s.local_vars || {}).some((v) => extractPlainDictTree(v) !== null));
   if (hasTree) return 'tree';
+
+  if (hasGraph) return 'graph';
 
   const hasInputMatrix = rawSteps.some((s) =>
     Object.entries(s.local_vars || {}).some(
       ([k, v]) =>
         !/^(res|ans|result|out|output|paths)$/i.test(k) &&
+        !isBinaryAdjMatrixShape(v, code) &&
+        !isEdgeListShape(v, code) &&
         is2DArray(v) &&
         v.length >= 2
     )
@@ -211,11 +336,6 @@ export function detectPattern(rawSteps: LegacyTraceStep[], code: string): TraceP
   if (hasInputMatrix || /\[\s*[a-zA-Z_]\w*\s*\]\s*\[\s*[a-zA-Z_]\w*\s*\]/.test(code)) {
     return 'matrix';
   }
-
-  const hasGraph =
-    rawSteps.some((s) => s.graph_view && s.graph_view.nodes.length > 0) ||
-    extractGraphFromSteps(rawSteps, '') !== null;
-  if (hasGraph) return 'graph';
 
   const hasSameFnRecursion = rawSteps.some((s) => {
     const counts = new Map<string, number>();
@@ -509,6 +629,13 @@ function extractVisitedList(step: LegacyTraceStep | null): string[] {
   if (step.graph_view?.visited) return step.graph_view.visited.map(String);
   for (const [k, v] of Object.entries(step.local_vars || {})) {
     if (/(visited|seen)/i.test(k) && Array.isArray(v)) {
+      if (v.length > 0 && v.every((x) => typeof x === 'boolean')) {
+        const out: string[] = [];
+        for (let i = 0; i < v.length; i++) {
+          if (v[i] === true) out.push(String(i));
+        }
+        return out;
+      }
       return v.map(String);
     }
   }
@@ -604,13 +731,50 @@ export function adaptExecutionTrace(
     }
     addStruct('pq', 'queue', []);
   } else if (pattern === 'queue_bfs') {
+    const firstTreeView = sampled.find((s) => s.tree_view && s.tree_view.length > 0)?.tree_view;
+    let firstPlainTree: ReturnType<typeof extractPlainDictTree> = null;
+    if (!firstReconTree && !firstTreeView) {
+      for (const s of sampled) {
+        for (const v of Object.values(s.local_vars || {})) {
+          const candidate = extractPlainDictTree(v);
+          if (candidate && (!firstPlainTree || candidate.length > firstPlainTree.length)) {
+            firstPlainTree = candidate;
+          }
+        }
+      }
+    }
     if (firstReconTree) {
       addStruct('tree', 'tree', firstReconTree.nodes);
       addStruct('queue', 'queue', []);
+    } else if (firstTreeView && firstTreeView.length > 0) {
+      addStruct(
+        'tree',
+        'tree',
+        firstTreeView.map((n) => ({
+          id: n.id,
+          val: n.val,
+          leftId: n.left_id ?? null,
+          rightId: n.right_id ?? null,
+        }))
+      );
+      addStruct('queue', 'queue', []);
+    } else if (firstPlainTree) {
+      addStruct('tree', 'tree', firstPlainTree);
+      addStruct('queue', 'queue', []);
     } else {
-      const parsedGraph = extractGraphFromSteps(sampled, sampleInput);
+      const parsedGraph = extractGraphFromSteps(sampled, sampleInput, code);
       if (parsedGraph) {
-        addStruct('graph', 'graph', parsedGraph);
+        let adjMatrix: number[][] | undefined;
+        for (const s of sampled) {
+          for (const v of Object.values(s.local_vars || {})) {
+            if (isBinaryAdjMatrixShape(v, code)) {
+              adjMatrix = v;
+              break;
+            }
+          }
+          if (adjMatrix) break;
+        }
+        addStruct('graph', 'graph', adjMatrix ? { ...parsedGraph, adjMatrix } : parsedGraph);
         addStruct('queue', 'queue', []);
       } else if (
         !/\b(graph|adj|visited|bfs)\b/i.test(code) &&
@@ -642,22 +806,31 @@ export function adaptExecutionTrace(
   } else if (pattern === 'matrix') {
     for (const s of sampled) {
       for (const [k, v] of Object.entries(s.local_vars || {})) {
-        if (is2DArray(v)) {
+        if (is2DArray(v) && !/^(res|ans|result|out|output|paths)$/i.test(k)) {
           addStruct(k, 'matrix', v);
           break;
         }
       }
       if (structures.length > 0) break;
     }
+    for (const outName of ['res', 'out', 'result']) {
+      if (sampled.some((s) => Array.isArray((s.local_vars || {})[outName]))) {
+        addStruct(outName, 'array', []);
+        break;
+      }
+    }
   } else if (pattern === 'tree') {
+    const isTreeInsertion = /\binsert\b/i.test(code) && !hasUserCallStack;
     if (firstReconTree) {
-      addStruct('tree', 'tree', firstReconTree.nodes);
+      addStruct('tree', 'tree', isTreeInsertion ? (reconstructedList[0]?.tree?.nodes ?? []) : firstReconTree.nodes);
     } else {
-      const firstTree = sampled.find((s) => s.tree_view && s.tree_view.length > 0)?.tree_view || [];
+      const initTree = isTreeInsertion
+        ? (sampled[0]?.tree_view && sampled[0].tree_view.length > 0 ? sampled[0].tree_view : [])
+        : (sampled.find((s) => s.tree_view && s.tree_view.length > 0)?.tree_view || []);
       addStruct(
         'tree',
         'tree',
-        firstTree.map((n) => ({
+        initTree.map((n) => ({
           id: n.id,
           val: n.val,
           leftId: n.left_id ?? null,
@@ -666,7 +839,7 @@ export function adaptExecutionTrace(
       );
     }
   } else if (pattern === 'graph') {
-    const parsedGraph = extractGraphFromSteps(sampled, sampleInput);
+    const parsedGraph = extractGraphFromSteps(sampled, sampleInput, code);
     if (!parsedGraph) {
       return {
         trace: { title, pattern, structures: [], steps: [] },
@@ -676,7 +849,17 @@ export function adaptExecutionTrace(
           'Could not parse the graph structure. Provide an adjacency list like {0:[1,2],1:[3]} in Sample input.',
       };
     }
-    addStruct('graph', 'graph', parsedGraph);
+    let adjMatrix: number[][] | undefined;
+    for (const s of sampled) {
+      for (const v of Object.values(s.local_vars || {})) {
+        if (isBinaryAdjMatrixShape(v, code)) {
+          adjMatrix = v;
+          break;
+        }
+      }
+      if (adjMatrix) break;
+    }
+    addStruct('graph', 'graph', adjMatrix ? { ...parsedGraph, adjMatrix } : parsedGraph);
   } else if (pattern === 'hashmap') {
     if (primaryArray) {
       addStruct(primaryArray.name, 'array', primaryArray.initial);
@@ -687,8 +870,30 @@ export function adaptExecutionTrace(
     if (mapInfo) {
       addStruct(mapInfo.name, 'hashmap', {});
     }
-  } else {
-    addStruct(primaryArray?.name || 'arr', 'array', primaryArray?.initial || []);
+  } else if (primaryArray) {
+    addStruct(primaryArray.name, 'array', primaryArray.initial);
+  }
+
+  // Register standalone heap/priority-queue structure when present (non-Dijkstra, non-tree)
+  let detectedHeapVar: string | null = null;
+  if (pattern !== 'dijkstra' && !firstReconTree && !sampled.some((s) => s.tree_view && s.tree_view.length > 0)) {
+    for (const s of sampled) {
+      for (const [k, v] of Object.entries(s.local_vars || {})) {
+        if (isHeapVariable(k, v, code)) {
+          detectedHeapVar = k;
+          const initItems = isPlainObject(v) && Array.isArray(v.items) ? v.items : Array.isArray(v) ? v : [];
+          const existing = structures.find((st) => st.id === k);
+          if (existing) {
+            existing.type = 'heap';
+            existing.initial = initItems;
+          } else {
+            addStruct(k, 'heap', initItems);
+          }
+          break;
+        }
+      }
+      if (detectedHeapVar) break;
+    }
   }
 
   // Detect branching recursion (any parent_frame_id spawning >= 2 distinct child frames)
@@ -734,12 +939,14 @@ export function adaptExecutionTrace(
     }
   }
 
-  // Register up to 6 scalar variables so the VariablesStrip shows real progress
+  // Register scalar variables so VariablesStrip can prioritize changed + active-line ones (capped to 6 in UI)
   const scalarNames = new Set<string>();
+  const WRAPPER_VAR_RE = /^(args|scanner|sc|br|pw|sb|pebble_.*|Solution|Main|sol|System|_|__|tmp|temp|idx_tmp|it|iter)$/i;
   for (const s of sampled) {
     for (const [k, v] of Object.entries(s.local_vars || {})) {
-      if (scalarNames.size >= 6) break;
+      if (scalarNames.size >= 24) break;
       if (structures.some((st) => st.id === k)) continue;
+      if (WRAPPER_VAR_RE.test(k) || k.startsWith('_')) continue;
       if (/(queue|deque|^q$|^pq$|priority|visited|seen|graph|adj)/i.test(k)) continue;
       if (isScalar(v)) {
         scalarNames.add(k);
@@ -750,9 +957,7 @@ export function adaptExecutionTrace(
     addStruct(name, 'scalar', null);
   }
 
-  if (structures.length === 0) {
-    addStruct('arr', 'array', []);
-  }
+  // Do not add an empty placeholder 'arr' structure when no structures exist
 
   const steps: TraceStep[] = [];
   const codeLines = code.split('\n');
@@ -764,6 +969,8 @@ export function adaptExecutionTrace(
   const explicitStackStruct = structures.find((s) => s.type === 'stack');
   const stringStruct = structures.find((s) => s.type === 'string');
   const recursionTreeStruct = structures.find((s) => s.id === 'recursionTree');
+  let bestTreeInsertLen = 0;
+  const matrixVisitedCoords = new Set<string>();
   const recTreeNodesMap = new Map<string, RecursionTreeNode>();
   const recSigCounts = new Map<string, number>();
   const treeOrGraphTarget = structures.find((s) => s.type === 'tree' || s.type === 'graph')?.id;
@@ -966,7 +1173,35 @@ export function adaptExecutionTrace(
       }
     }
 
-    // 1b. Linked List / Tree pointer & link ops
+    // 1b. Tree incremental growth (nodes appear as they are inserted, monotonic)
+    if (pattern === 'tree' && /\binsert\b/i.test(code) && !hasUserCallStack && structures.some((s) => s.id === 'tree')) {
+      if (recon.tree && recon.tree.nodes.length >= bestTreeInsertLen) {
+        const prevTreeNodes = prevRecon?.tree?.nodes;
+        if (!prevTreeNodes || JSON.stringify(prevTreeNodes) !== JSON.stringify(recon.tree.nodes) || recon.tree.nodes.length > bestTreeInsertLen) {
+          bestTreeInsertLen = recon.tree.nodes.length;
+          events.push({ op: 'set_value', target: 'tree', value: recon.tree.nodes });
+        }
+      } else if (step.tree_view && step.tree_view.length >= bestTreeInsertLen) {
+        const mapped = step.tree_view.map((n) => ({
+          id: n.id,
+          val: n.val,
+          leftId: n.left_id ?? null,
+          rightId: n.right_id ?? null,
+        }));
+        const prevMapped = (prev?.tree_view || []).map((n) => ({
+          id: n.id,
+          val: n.val,
+          leftId: n.left_id ?? null,
+          rightId: n.right_id ?? null,
+        }));
+        if (JSON.stringify(mapped) !== JSON.stringify(prevMapped)) {
+          bestTreeInsertLen = mapped.length;
+          events.push({ op: 'set_value', target: 'tree', value: mapped });
+        }
+      }
+    }
+
+    // 1c. Linked List / Tree pointer & link ops
     if (pattern === 'linkedlist' && recon.linkedList) {
       const prevListNodes = prevRecon?.linkedList?.nodes;
       if (!prevListNodes || JSON.stringify(prevListNodes) !== JSON.stringify(recon.linkedList.nodes)) {
@@ -984,6 +1219,8 @@ export function adaptExecutionTrace(
     if (matrixStruct) {
       const currMat = step.local_vars?.[matrixStruct.id];
       const prevMat = prev?.local_vars?.[matrixStruct.id];
+      const matRows = is2DArray(currMat) ? currMat.length : 0;
+      const matCols = is2DArray(currMat) && currMat[0] ? currMat[0].length : 0;
       if (is2DArray(currMat) && is2DArray(prevMat)) {
         for (let r = 0; r < currMat.length; r++) {
           for (let c = 0; c < (currMat[r]?.length ?? 0); c++) {
@@ -999,10 +1236,47 @@ export function adaptExecutionTrace(
           }
         }
       }
-      const rVar = step.local_vars?.r ?? step.local_vars?.row ?? step.local_vars?.i;
-      const cVar = step.local_vars?.c ?? step.local_vars?.col ?? step.local_vars?.j;
-      if (typeof rVar === 'number' && typeof cVar === 'number') {
+      const lineText = step.line_number > 0 ? (codeLines[step.line_number - 1] ?? '') : '';
+      const accessRe = new RegExp(`\\b${matrixStruct.id}\\s*\\[\\s*([A-Za-z_]\\w*)\\s*\\]\\s*\\[\\s*([A-Za-z_]\\w*)\\s*\\]`);
+      const accessMatch = lineText.match(accessRe);
+      let rVar: unknown = accessMatch ? step.local_vars?.[accessMatch[1]] : undefined;
+      let cVar: unknown = accessMatch ? step.local_vars?.[accessMatch[2]] : undefined;
+      if (typeof rVar !== 'number' || typeof cVar !== 'number') {
+        rVar = step.local_vars?.r ?? step.local_vars?.row ?? step.local_vars?.i;
+        cVar = step.local_vars?.c ?? step.local_vars?.col ?? step.local_vars?.j;
+      }
+      if (
+        typeof rVar === 'number' &&
+        typeof cVar === 'number' &&
+        rVar >= 0 &&
+        cVar >= 0 &&
+        (matRows === 0 || rVar < matRows) &&
+        (matCols === 0 || cVar < matCols)
+      ) {
+        matrixVisitedCoords.add(`${rVar},${cVar}`);
         events.push({ op: 'highlight', target: matrixStruct.id, index: `${rVar},${cVar}` });
+      } else if (is2DArray(currMat) && arrayStruct) {
+        const currOut = step.local_vars?.[arrayStruct.id];
+        const prevOut = prev?.local_vars?.[arrayStruct.id];
+        if (Array.isArray(currOut) && Array.isArray(prevOut) && currOut.length > prevOut.length) {
+          for (let oi = prevOut.length; oi < currOut.length; oi++) {
+            const targetVal = currOut[oi];
+            let matchedCoord: string | null = null;
+            for (let mr = 0; mr < currMat.length && !matchedCoord; mr++) {
+              for (let mc = 0; mc < (currMat[mr]?.length ?? 0); mc++) {
+                const key = `${mr},${mc}`;
+                if (!matrixVisitedCoords.has(key) && currMat[mr][mc] === targetVal) {
+                  matchedCoord = key;
+                  break;
+                }
+              }
+            }
+            if (matchedCoord) {
+              matrixVisitedCoords.add(matchedCoord);
+              events.push({ op: 'highlight', target: matrixStruct.id, index: matchedCoord });
+            }
+          }
+        }
       }
     }
 
@@ -1145,14 +1419,22 @@ export function adaptExecutionTrace(
       const currArr = step.local_vars?.[arrayStruct.id];
       const prevArr = prev?.local_vars?.[arrayStruct.id];
       if (Array.isArray(currArr) && prev && Array.isArray(prevArr)) {
-        for (let i = 0; i < currArr.length; i++) {
-          if (currArr[i] !== prevArr[i]) {
-            events.push({
-              op: 'set_value',
-              target: arrayStruct.id,
-              index: i,
-              value: currArr[i],
-            });
+        if (currArr.length !== prevArr.length) {
+          events.push({
+            op: 'set_value',
+            target: arrayStruct.id,
+            value: currArr,
+          });
+        } else {
+          for (let i = 0; i < currArr.length; i++) {
+            if (currArr[i] !== prevArr[i]) {
+              events.push({
+                op: 'set_value',
+                target: arrayStruct.id,
+                index: i,
+                value: currArr[i],
+              });
+            }
           }
         }
       }
@@ -1196,6 +1478,42 @@ export function adaptExecutionTrace(
       }
     }
 
+    // 4c. Standalone Heap ops (set_value + swap + compare/highlight)
+    if (detectedHeapVar) {
+      const extractHeapItems = (stStep: LegacyTraceStep | null): unknown[] => {
+        const raw = stStep?.local_vars?.[detectedHeapVar!];
+        if (isPlainObject(raw) && Array.isArray(raw.items)) return raw.items;
+        if (Array.isArray(raw)) return raw;
+        return [];
+      };
+      const currHeap = extractHeapItems(step);
+      const prevHeap = extractHeapItems(prev);
+      if (JSON.stringify(currHeap) !== JSON.stringify(prevHeap)) {
+        events.push({ op: 'set_value', target: detectedHeapVar, value: currHeap });
+        if (currHeap.length === prevHeap.length && currHeap.length >= 2) {
+          const diffs: number[] = [];
+          for (let hi = 0; hi < currHeap.length; hi++) {
+            if (JSON.stringify(currHeap[hi]) !== JSON.stringify(prevHeap[hi])) diffs.push(hi);
+          }
+          if (diffs.length === 2) {
+            events.push({ op: 'swap', target: detectedHeapVar, indices: [diffs[0], diffs[1]] });
+          } else if (diffs.length > 0) {
+            events.push({ op: 'highlight', target: detectedHeapVar, index: diffs[0] });
+          }
+        } else if (currHeap.length > prevHeap.length) {
+          events.push({ op: 'highlight', target: detectedHeapVar, index: currHeap.length - 1 });
+        } else if (currHeap.length < prevHeap.length && currHeap.length > 0) {
+          events.push({ op: 'highlight', target: detectedHeapVar, index: 0 });
+        }
+      } else if (Array.isArray(step.accessed_indices) && step.accessed_indices.length >= 2) {
+        events.push({
+          op: 'compare',
+          target: detectedHeapVar,
+          indices: [step.accessed_indices[0], step.accessed_indices[1]],
+        });
+      }
+    }
+
     // 5. HashMap ops (map_set / map_get)
     if (mapStruct) {
       const prevEntries = extractMapEntries(prev, mapStruct.id);
@@ -1212,22 +1530,50 @@ export function adaptExecutionTrace(
     }
 
     // 6. Scalar variable updates (no fallback highlight index 0!)
+    const POINTER_SCALAR_RE = /^(prev|curr|current|head|tail|next|left|right|node|root|parent|slow|fast|ptr)$/i;
     for (const sName of scalarNames) {
       const currVal = step.local_vars?.[sName];
       const prevVal = prev?.local_vars?.[sName];
       if (currVal !== undefined && isScalar(currVal) && currVal !== prevVal) {
+        // Skip initial null/None unless it's a pointer variable or transitioned from a non-null value
+        if (currVal === null && (prevVal === undefined || prevVal === null) && !POINTER_SCALAR_RE.test(sName)) {
+          continue;
+        }
         events.push({ op: 'set_value', target: sName, value: currVal });
       }
     }
 
-    // Skip empty no-op steps after step 0 so every step changes visibly
-    if (events.length === 0 && steps.length > 0) {
+    const rawLine = step.line_number > 0 ? step.line_number : undefined;
+    let resolvedLine = rawLine;
+    if (resolvedLine !== undefined) {
+      const isBlankOrComment = (ln: number): boolean => {
+        const txt = (codeLines[ln - 1] ?? '').trim();
+        return !txt || txt.startsWith('//') || txt.startsWith('#') || txt.startsWith('/*') || txt.startsWith('*');
+      };
+      if (isBlankOrComment(resolvedLine)) {
+        for (let delta = 1; delta <= 3; delta++) {
+          if (resolvedLine + delta <= codeLines.length && !isBlankOrComment(resolvedLine + delta)) {
+            resolvedLine = resolvedLine + delta;
+            break;
+          }
+          if (resolvedLine - delta >= 1 && !isBlankOrComment(resolvedLine - delta)) {
+            resolvedLine = resolvedLine - delta;
+            break;
+          }
+        }
+      }
+    }
+    const lineSrc = resolvedLine ? (codeLines[resolvedLine - 1] ?? '') : '';
+    const isPrintLine = /\b(System\.out\.print(?:ln|f)?|console\.log|printf|print)\s*\(|\bcout\s*<</.test(lineSrc);
+
+    // Skip empty no-op steps after step 0 so every step changes visibly (keep print lines!)
+    if (events.length === 0 && steps.length > 0 && !isPrintLine) {
       continue;
     }
 
     steps.push({
       narration: buildTemplateNarration(step, prev, events),
-      codeLine: step.line_number > 0 ? step.line_number : undefined,
+      codeLine: resolvedLine,
       events,
     });
   }

@@ -266,11 +266,17 @@ function renderStructure(
 
     case 'heap': {
       const items = Array.isArray(s.value) ? s.value : [];
+      const endScalar = allStructures.end?.type === 'scalar' && typeof allStructures.end.value === 'number'
+        ? allStructures.end.value
+        : null;
       return (
         <HeapView
           key={s.id}
           items={items}
           highlights={s.highlights}
+          compared={s.compared}
+          swapped={s.swapped}
+          sortedStartIndex={endScalar}
           label={s.id}
         />
       );
@@ -340,9 +346,11 @@ function renderStructure(
       const val = (s.value && typeof s.value === 'object' ? s.value : {}) as {
         nodes?: GraphNodeData[];
         edges?: GraphEdgeData[];
+        adjMatrix?: number[][];
       };
       const nodes = Array.isArray(val.nodes) ? val.nodes : [];
       const edges = Array.isArray(val.edges) ? val.edges : [];
+      const adjMatrix = Array.isArray(val.adjMatrix) ? val.adjMatrix : null;
       const currentNodeId =
         s.nodePointers.curr ??
         s.nodePointers.current ??
@@ -364,6 +372,7 @@ function renderStructure(
           key={s.id}
           nodes={nodes}
           edges={edges}
+          adjMatrix={adjMatrix}
           visitedNodes={options.isDijkstra ? [] : s.visitedNodes}
           finalizedNodes={options.isDijkstra ? s.visitedNodes : []}
           queuedNodes={queuedNodes}
@@ -376,6 +385,21 @@ function renderStructure(
 
     case 'matrix': {
       const matrix = Array.isArray(s.value) ? (s.value as (string | number)[][]) : [];
+      const readNum = (names: string[]): number | undefined => {
+        for (const n of names) {
+          const st = allStructures[n];
+          if (st && st.type === 'scalar' && typeof st.value === 'number') return st.value;
+        }
+        return undefined;
+      };
+      const boundaries = {
+        top: readNum(['top', 'r1', 'minRow', 'rowStart']),
+        bottom: readNum(['bottom', 'r2', 'maxRow', 'rowEnd']),
+        left: readNum(['left', 'c1', 'minCol', 'colStart']),
+        right: readNum(['right', 'c2', 'maxCol', 'colEnd']),
+      };
+      const outArr = allStructures.res ?? allStructures.out ?? allStructures.result;
+      const outputItems = outArr && Array.isArray(outArr.value) ? outArr.value : [];
       return (
         <MatrixView
           key={s.id}
@@ -384,6 +408,8 @@ function renderStructure(
           visitedCells={s.visitedCells}
           pathCells={s.pathCells}
           highlights={s.highlights}
+          boundaries={boundaries}
+          outputItems={outputItems}
           label={s.id}
         />
       );
@@ -417,6 +443,19 @@ function renderStructure(
 
 export const StageRenderer: React.FC<StageRendererProps> = React.memo(({ pattern, state }) => {
   const { structures } = state;
+
+  const hasRealTree = Object.values(structures).some((s) => s.type === 'tree' && s.id !== 'recursionTree');
+  const standaloneHeap =
+    pattern !== 'dijkstra' && !hasRealTree
+      ? findByType(structures, 'heap')
+      : null;
+  if (standaloneHeap) {
+    return (
+      <div className="w-full space-y-4">
+        {renderStructure(standaloneHeap, structures)}
+      </div>
+    );
+  }
 
   if (pattern === 'array_pointers') {
     const arr = findByType(structures, 'array');
@@ -665,11 +704,11 @@ export const StageRenderer: React.FC<StageRendererProps> = React.memo(({ pattern
         <div className="h-full min-w-0 min-h-0 flex flex-col overflow-hidden">
           {primary && renderStructure(primary, structures)}
         </div>
-        <div className="h-full min-w-0 min-h-0 flex flex-col gap-2.5 overflow-y-auto overflow-x-hidden">
+        <div className="h-full min-w-0 min-h-0 flex flex-col gap-2 overflow-hidden">
           {showSecondary && secondary && renderStructure(secondary, structures)}
 
-          <div data-testid="panel-visited" className="rounded-xl bg-white border border-black/[0.06] px-3 py-2">
-            <div className="flex items-center justify-between mb-1.5">
+          <div data-testid="panel-visited" className="shrink-0 rounded-xl bg-white border border-black/[0.06] px-2.5 py-1.5">
+            <div className="flex items-center justify-between mb-1">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B73]">
                 Visited
               </span>
@@ -680,11 +719,11 @@ export const StageRenderer: React.FC<StageRendererProps> = React.memo(({ pattern
             {visitedOrder.length === 0 ? (
               <p className="text-xs text-[#8A8A90] font-mono">None yet</p>
             ) : (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1">
                 {visitedOrder.map((v, idx) => (
                   <span
                     key={`${v}-${idx}`}
-                    className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-xs font-semibold"
+                    className="px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-xs font-semibold"
                   >
                     {v}
                   </span>
@@ -693,7 +732,7 @@ export const StageRenderer: React.FC<StageRendererProps> = React.memo(({ pattern
             )}
           </div>
 
-          <div data-testid="panel-outputOrder" className="rounded-xl bg-white border border-black/[0.06] px-3 py-2">
+          <div data-testid="panel-outputOrder" className="shrink-0 rounded-xl bg-white border border-black/[0.06] px-2.5 py-1.5">
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B6B73]">
                 Output Order

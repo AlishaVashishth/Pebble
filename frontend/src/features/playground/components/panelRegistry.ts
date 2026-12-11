@@ -44,6 +44,7 @@ const HERO_PRIORITY: IRStructure['kind'][] = [
   'graph',
   'linkedlist',
   'matrix',
+  'pq',
   'array',
   'string',
   'hashmap',

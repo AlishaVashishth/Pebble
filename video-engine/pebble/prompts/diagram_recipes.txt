@@ -1,64 +1,102 @@
-KIT PLAYBOOKS (one per pattern; each beat is one narration sentence = one caption = one visible change)
+TEACHING PLAYBOOKS
+Each playbook gives the honest simple way, the real key idea, the picture, and how the smart-way beats flow. Values below are placeholders: the real values always come from your trace. One beat = one sentence = one visible change. Adapt the words; never draw code. The lesson order in the main instructions always wins: show success, the other outcome and one edge case. Mention a simple way only if it is truly different from the solution. If no playbook fits, follow the same shape: real structure, one focus at a time, the key idea proven on a small piece first.
 
-These are teaching recipes for the kit, not drawing instructions. The illustrative
-values below are only placeholders: the real values always come from your trace.
-Pick the playbook that matches the problem and adapt the words; never draw code.
+1. HASH MAP LOOKUP (two sum, duplicates, anagrams, counting)
+   Simple way: compare every pair; chip "pairs checked" counts up; n items means about n times n over 2 pairs.
+   Key idea: "Instead of searching back, write each number in a notebook. Then one look tells us if its partner came before."
+   Picture: ArrayViz at LEFT_LANE with a pointer, MapViz "seen so far" at RIGHT_LANE, chips "target" and "need".
+   Beats: pointer moves to the next cell (amber) / need chip updates / map lookup: miss (red flash) then put, or hit (green) / both answer cells turn green.
 
-1. TWO POINTERS
-   Beat 1 "Two friends start at the two ends": left and right pointers slide in (pointer.intro()).
-   Beat 2 "We add what they hold": both cells amber, chips "left + right = 9" and "target = 9".
-   Beat 3 "Too small, so the left friend steps right": the left cell turns red then grey, the
-   left pointer slides one cell right (pointer.to), the new cell turns amber, the sum chip updates.
-   Beat 4: the mirror case for the right pointer. Final beat: both cells green and an answer chip.
+2. TWO POINTERS (sorted pair sum, palindromes, container with most water, reversing)
+   Simple way: try every pair.
+   Key idea: "Because the list is sorted, a sum that is too small can only grow by moving the left end right." State the reason the discarded cells can never be the answer.
+   Picture: ArrayViz at STAGE with pointers "left" and "right" (levels 0 and 1 if they meet), chips "sum" and "target".
+   Beats: both cells amber, sum chip updates / say too small or too big and why / the discarded cell turns dim and the pointer slides / final pair turns green.
 
-2. ARRAY SCAN WITH A HASH MAP
-   Pointer i slides right; the "need" chip updates every step; the map is looked up and either a
-   hit flashes green (MapViz.hit) or a miss shakes red (MapViz.miss). On a miss the current value
-   is put into the map (MapViz.put, the row slides in); on a hit both cells turn green.
+3. SLIDING WINDOW (longest substring, max sum of size k, minimum window)
+   Simple way: check every start and end.
+   Key idea: "When the window breaks the rule, we only shrink from the left; we never restart."
+   Picture: ArrayViz at STAGE with window(l, r), a MapViz or chips for what the window holds, chip "best so far".
+   Beats: window grows (move_window) / chip updates / rule broken, said out loud / window shrinks from the left / best so far turns green when it improves.
 
-3. SLIDING WINDOW
-   The window appears over one cell, grows with the right pointer, shrinks with the left
-   (ArrayViz.window / move_window); the sum chip updates on every grow and shrink.
+4. STACK (valid brackets, next greater element, monotonic stack, undo)
+   Simple way: for each item, scan forward or backward again.
+   Key idea: "The most recent unmatched item is always on top, so we only ever look at the top."
+   Picture: ArrayViz at LEFT_LANE with a pointer, StackViz at RIGHT_LANE.
+   Beats: pointer moves / push drops in, or the top is compared / a match pops and both turn green; a mismatch turns red / at the end, say what the stack tells us.
 
-4. STACK (brackets, monotonic)
-   Push drops in from above, pop lifts out of the pile and the matching pair flashes green;
-   a mismatch flashes red. Keep the stack beside the array, never on top of it.
+5. BREADTH-FIRST SEARCH (shortest steps, level order, islands, rotting oranges)
+   Simple way: try every path.
+   Key idea: "We visit everything 1 step away before anything 2 steps away, so the first time we reach a place is the shortest way."
+   Picture: GraphViz, TreeViz or GridViz at=LEFT_LANE with max_width=5.4 and max_height=3.4 (never STAGE), QueueViz "waiting" at=RIGHT_LANE with max_width=5.4, chip "steps". Choose an example where the queue never holds more than 3 items.
+   Beats: dequeue the front (it turns amber) / its new neighbours turn amber and enqueue / the finished node turns green / steps chip updates per level.
 
-5. QUEUE AND BFS
-   The queue sits beside the graph. Enqueue shows the node amber (active), dequeue turns it green
-   and its neighbours become amber as they are queued.
+6. TREE RECURSION, ANSWERS BUBBLE UP (max depth, count nodes, path sum, balanced tree, diameter)
+   Simple way: often this IS the solution; then teach "by hand" first: what each node needs from its children.
+   Key idea: "Each node only needs one answer from the left and one from the right, then it combines them."
+   Picture: TreeViz alone at STAGE. Only if the call stack is essential: TreeViz at LEFT_LANE (max_width=5.4, max_height=3.4) and StackViz "waiting" at RIGHT_LANE, with no annotate. Use TreeViz.annotate to write each returned answer beside its node ("height 2", "3 nodes"), so the answers visibly climb up the tree.
+   Beats: the node we are at turns amber / say what it asks its children / a leaf annotates its answer and turns green / the parent combines the two annotations, says the sum out loud, annotates its own answer, turns green.
 
-6. DFS AND RECURSION
-   The stack sits beside the tree or graph; the current node is amber, a finished node is green.
+7. TREE SHORTCUT FROM A SPECIAL SHAPE (count complete tree nodes, BST search, lowest common ancestor in a BST)
+   Simple way: visit every node (order n).
+   Key idea: name the property that lets us skip a whole part. Complete tree: if the far-left path and far-right path of a part are equally long, that part is full, and a full part of height h holds 2 to the power h, minus 1 nodes. BST: smaller values live left, so one comparison discards a whole side.
+   Picture: TreeViz at STAGE, chips "left path" and "right path" (or "looking for"). A skipped part turns dim at once with an annotate such as "full: 3 nodes".
+   Beats: walk the far-left path (each node amber in turn), chip updates / walk the far-right path / compare out loud / if equal, the whole part turns green with its count; if not, say we look inside the normal way.
 
-7. BINARY SEARCH
-   Left, mid and right pointers; the discarded half turns grey; a chip shows the target.
+8. DEPTH-FIRST SEARCH AND BACKTRACKING (paths, permutations, subsets, word search, islands by DFS)
+   Simple way: list every possibility blindly.
+   Key idea: "Go as deep as you can, and as soon as a choice cannot work, step back and try the next one."
+   Picture: TreeViz of choices or GridViz at LEFT_LANE, StackViz "current path" at RIGHT_LANE.
+   Beats: choose (push, node amber) / dead end said and shown red / step back (pop, node dim) / a full answer turns green.
 
-8. LINKED LIST
-   The curr pointer hops node to node; a relink redraws the arrow; remove fades the node and
-   bridges the gap.
+9. BINARY SEARCH (sorted search, first bad version, search insert position, rotated array)
+   Simple way: check one by one from the start.
+   Key idea: "Looking at the middle tells us which half cannot hold the answer, so every step throws away half."
+   Picture: ArrayViz at STAGE with pointers "low", "mid", "high", chip "looking for".
+   Beats: mid turns amber / compare out loud / the discarded half turns dim and the pointers slide / the found cell turns green. In the recap: 1,000 items need only about 10 looks.
 
-9. DP TABLE
-   The grid fills in dependency order with a link arrow from every cell it reads; base cells are
-   shaded; the final cell is highlighted.
+10. LINKED LIST (reverse, merge, cycle, remove nth)
+    Simple way: copy into an array and work there (extra space), or scan repeatedly.
+    Key idea depends on the problem: reverse = "turn each arrow around while remembering the next node"; cycle = "a fast runner laps a slow one only if there is a loop".
+    Picture: LinkedListViz at STAGE with pointers ("prev", "curr", "slow", "fast").
+    Beats: pointer hops (to) / relink redraws one arrow / the finished node turns dim or green.
 
-10. HEAP AND SORTING
-    Sorted cells turn green as the sorted part grows; a pivot is red; the two swapped values trade
-    places and both cells flash.
+11. DYNAMIC PROGRAMMING (climbing stairs, house robber, coin change, LCS, grid paths)
+    Simple way: plain recursion that solves the same small question again and again; show one repeated question in red to prove the waste.
+    Key idea: "Write each small answer down once, then build bigger answers from the ones already written."
+    Picture: GridViz (2D) or ArrayViz (1D) at STAGE showing the table filling; link arrows from the cells a new cell reads; chips for the two values being combined.
+    Beats: the new cell turns amber / link from the cells it reads / say the combination with real numbers / set_value and green / unlink.
 
-11. BRUTE FORCE VS SMART
-    Same structure in both scenes, with a "checks so far" chip counting up in the brute-force scene
-    and staying at n in the smart one.
+12. HEAP AND TOP K (kth largest, merge k lists, meeting rooms)
+    Simple way: sort everything.
+    Key idea: "We only need the best k, so we keep a small pile whose weakest member sits on top, ready to be replaced."
+    Picture: HeapViz at STAGE (or LEFT_LANE with the input ArrayViz at RIGHT_LANE), chip "k".
+    Beats: a new value arrives / compare with the top / swap moves it into place / the replaced value turns dim.
 
-ANALOGY BANK (use one or adapt it, and come back to it in every stage)
-stack = a pile of plates; queue = a line for ice cream; map = a notebook with name tags;
-two pointers = two friends walking in from both ends of a bridge; window = a train window sliding
-along; binary search = the guess-the-number game; BFS = ripples spreading in a pond;
-DFS = exploring a maze to the end before turning back; DP = writing answers in a notebook so we
-never solve the same thing twice; linked list = a treasure hunt where each clue says where the
-next one is; heap = a tournament where the champion sits on top.
+13. GREEDY AND INTERVALS (merge intervals, jump game, meeting rooms, gas station)
+    Simple way: try every order or every combination.
+    Key idea: say the one local choice and WHY it is always safe (after sorting by start, an overlap can only be with the last merged interval).
+    Picture: ArrayViz of items written like "1-3" at STAGE, chip "current end" or "farthest reach".
+    Beats: next item amber / compare with the chip out loud / merge or keep, shown by state / chip updates.
 
-CONSISTENCY REQUIREMENTS
-- The same structure keeps the same colours, lane and size in every scene it appears.
-- Amber = looking at it now, green = found / done, red = wrong, grey = finished or discarded.
-- Every scene with a structure changes something in every beat. Static display is not teaching.
+14. SHORTEST PATH WITH WEIGHTS (Dijkstra, network delay)
+    Simple way: try every path.
+    Key idea: "Always settle the closest unsettled place next; nothing later can offer a shorter way to it."
+    Picture: GraphViz with weights at STAGE, tags under nodes for distances.
+    Beats: closest node turns amber / each neighbour's tag updates when a shorter way is found / the settled node turns green.
+
+15. COMPARE TWO STRUCTURES (same tree, symmetric tree, subtree, merge or compare two lists)
+    No simple way versus smart way: comparing pair by pair IS the method.
+    Key idea: "Two trees are the same only if every matching spot holds the same value."
+    Picture: first TreeViz at LEFT_LANE, second at RIGHT_LANE, both max_width=5.4 and max_height=3.4, chips "left value", "right value", "answer". No annotate.
+    Beats per pair: both nodes turn amber together and both value chips update / say equal and turn both green, or say the two different values and turn both red. Visit pairs in the order the solution does: this node, then the whole left side, then the right side, and say so when you go down or come back up.
+    RUN A: every pair turns green, answer becomes True. RUN B: change one value; at that pair answer becomes False and unvisited nodes turn dim.
+    Edge case: same values, different shape, such as [1, 2] against [1, None, 2]: the roots match, then one side has a left child and the other has none, so the answer is False.
+
+ANALOGY BANK (optional, at most once; it never replaces the real structure)
+hash map = a notebook with name tags; two pointers = two friends walking in from both ends of a bridge; window = a train window sliding along the track; stack = a pile of plates; queue = a line for ice cream; BFS = ripples spreading in a pond; DFS = exploring a maze to the end before turning back; binary search = the guess-the-number game; DP = writing answers in a notebook so we never solve the same thing twice; linked list = a treasure hunt where each clue points to the next; heap = a tournament where the champion sits on top; tree recursion = a manager who asks two team leads for their totals and adds them up.
+
+CONSISTENCY
+- The same structure keeps the same lane, size and colours in every scene, built by the same make_ helper.
+- Amber = looking at it now, green = found / done, red = wrong, dim = finished or discarded, default = not touched yet.
+- Every beat changes the picture, and only the thing the sentence talks about changes.

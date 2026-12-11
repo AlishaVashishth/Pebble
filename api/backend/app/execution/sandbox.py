@@ -18,7 +18,8 @@ import time
 from typing import List, Optional, Tuple
 
 # Max output we'll keep (bytes) — prevents memory exhaustion from verbose programs
-_MAX_OUTPUT_BYTES = 64 * 1024  # 64 KB
+# while allowing full PEBBLE_TRACE JSON streams for recursive/tree programs.
+_MAX_OUTPUT_BYTES = 512 * 1024  # 512 KB
 
 _SAFE_ENV_VARS = frozenset(
     {
@@ -117,6 +118,8 @@ def run_subprocess(
         stdout = proc.stdout[:_MAX_OUTPUT_BYTES].decode("utf-8", errors="replace")
         stderr = proc.stderr[:_MAX_OUTPUT_BYTES].decode("utf-8", errors="replace")
         return stdout, stderr, proc.returncode, False
+    except FileNotFoundError as exc:
+        return "", f"Executable not found: {cmd[0]} ({exc})", 127, False
 
     except subprocess.TimeoutExpired as exc:
         # Kill the process group on timeout

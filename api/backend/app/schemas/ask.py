@@ -1,5 +1,6 @@
 """Pydantic schemas for POST /ask endpoint."""
 
+import uuid
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,6 +19,10 @@ class AskRequest(BaseModel):
     programming_language: Literal["python", "java", "cpp"] = Field(
         default="python",
         description="Target programming language (python, java, cpp)",
+    )
+    conversation_id: Optional[uuid.UUID] = Field(
+        default=None,
+        description="Optional conversation ID for multi-turn context",
     )
 
     model_config = ConfigDict(extra="ignore")

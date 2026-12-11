@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
+import { MatrixView } from './MatrixView';
 import { EASE_TRANSITION } from './theme';
 
 export interface GraphNodeData {
@@ -16,6 +17,7 @@ export interface GraphEdgeData {
 export interface GraphViewProps {
   nodes: GraphNodeData[];
   edges: GraphEdgeData[];
+  adjMatrix?: number[][] | null;
   visitedNodes?: string[];
   finalizedNodes?: string[];
   queuedNodes?: string[];
@@ -27,6 +29,7 @@ export interface GraphViewProps {
 export const GraphView: React.FC<GraphViewProps> = React.memo(({
   nodes,
   edges,
+  adjMatrix = null,
   visitedNodes = [],
   finalizedNodes = [],
   queuedNodes = [],
@@ -34,11 +37,12 @@ export const GraphView: React.FC<GraphViewProps> = React.memo(({
   markedEdges = [],
   label,
 }) => {
-  const width = 340;
-  const height = 240;
+  const [viewMode, setViewMode] = useState<'graph' | 'matrix'>('graph');
+  const width = 360;
+  const height = 280;
   const cx = width / 2;
   const cy = height / 2;
-  const radius = 82;
+  const radius = 86;
 
   const positions = useMemo(() => {
     const map = new Map<string, { x: number; y: number; node: GraphNodeData }>();
@@ -78,40 +82,82 @@ export const GraphView: React.FC<GraphViewProps> = React.memo(({
           '--node-current-border': '#1D4ED8',
           '--node-visited-bg': '#6EE7B7',
           '--node-visited-border': '#10B981',
-          '--node-finalized-bg': '#059669',
-          '--node-finalized-border': '#047857',
+          '--node-finalized-bg': '#047857',
+          '--node-finalized-border': '#064E3B',
         } as React.CSSProperties
       }
       className="w-full h-full flex flex-col min-h-0 overflow-hidden gap-2"
     >
-      {label && (
-        <div className="shrink-0 text-xs font-semibold uppercase tracking-wider text-[#44444C]">
-          {label}
+      {(label || adjMatrix) && (
+        <div className="shrink-0 flex items-center justify-between gap-2">
+          {label ? (
+            <div className="text-sm font-semibold uppercase tracking-wider text-[#27272A]">
+              {label}
+            </div>
+          ) : (
+            <div />
+          )}
+          {adjMatrix && (
+            <div
+              data-testid="graph-matrix-toggle"
+              className="inline-flex items-center rounded-lg bg-[#F7F7F8] border border-black/[0.08] p-0.5 text-xs font-medium"
+            >
+              <button
+                type="button"
+                data-testid="toggle-view-graph"
+                onClick={() => setViewMode('graph')}
+                className={`px-2.5 py-0.5 rounded-md cursor-pointer transition-colors ${
+                  viewMode === 'graph' ? 'bg-white text-[#111113] shadow-2xs font-semibold' : 'text-[#44444C]'
+                }`}
+              >
+                Graph
+              </button>
+              <button
+                type="button"
+                data-testid="toggle-view-matrix"
+                onClick={() => setViewMode('matrix')}
+                className={`px-2.5 py-0.5 rounded-md cursor-pointer transition-colors ${
+                  viewMode === 'matrix' ? 'bg-white text-[#111113] shadow-2xs font-semibold' : 'text-[#44444C]'
+                }`}
+              >
+                Matrix
+              </button>
+            </div>
+          )}
         </div>
       )}
 
+      {viewMode === 'matrix' && adjMatrix ? (
+        <div className="flex-1 min-h-0 overflow-auto">
+          <MatrixView
+            matrix={adjMatrix}
+            highlights={currentNodeId ? [`${currentNodeId},${currentNodeId}`] : []}
+            label="Adjacency Matrix"
+          />
+        </div>
+      ) : (
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl bg-[#F7F7F8] border border-black/[0.06] p-3.5 gap-2.5">
         <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-medium text-[#44444C]">
+          <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-[#27272A]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#E4E4E7] border border-black/15" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#E4E4E7] border border-black/30" />
               Unvisited
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-300 border border-dashed border-amber-700" />
               Waiting
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-600" />
+              <span className="w-2.5 h-2.5 rounded-full bg-blue-600 ring-2 ring-[#3CC8FF]" />
               Current
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#6EE7B7] border border-emerald-500" />
-              Visited
+              <span className="w-2.5 h-2.5 rounded-full bg-[#6EE7B7] border-2 border-emerald-700" />
+              Visited (✓)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-              Finalized
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-700 ring-1 ring-emerald-900" />
+              Finalized (✓✓)
             </span>
           </div>
         </div>
@@ -233,31 +279,58 @@ export const GraphView: React.FC<GraphViewProps> = React.memo(({
                   <motion.circle
                     cx={x}
                     cy={y}
-                    r={23}
+                    r={31}
                     fill="none"
                     stroke="#3CC8FF"
-                    strokeWidth={2}
+                    strokeWidth={2.5}
                     initial={{ opacity: 0.4 }}
                     animate={{ opacity: [0.4, 0.9, 0.4] }}
                     transition={{ duration: 1.4, repeat: Infinity }}
                   />
                 )}
+                {isFinalized && !isCurrent && (
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r={29}
+                    fill="none"
+                    stroke="#064E3B"
+                    strokeWidth={1.5}
+                  />
+                )}
                 <motion.circle
                   cx={x}
                   cy={y}
-                  r={18}
+                  r={25}
                   style={{ fill, stroke }}
-                  strokeWidth={2}
+                  strokeWidth={isCurrent ? 3.5 : isFinalized ? 3 : isVisited || isQueued ? 2.5 : 2}
+                  strokeDasharray={nodeState === 'waiting' ? '5 3' : undefined}
                 />
                 <text
                   x={x}
-                  y={y + 4}
+                  y={y + 5}
                   textAnchor="middle"
-                  className="font-mono text-xs font-semibold select-none"
+                  fontSize="16"
+                  className="font-mono font-bold select-none"
                   fill={isCurrent || isFinalized ? '#FFFFFF' : '#111113'}
                 >
                   {node.label || node.id}
                 </text>
+                {(isVisited || isFinalized) && !isCurrent && (
+                  <g>
+                    <circle cx={x + 18} cy={y - 18} r={8} fill="#111113" />
+                    <text
+                      x={x + 18}
+                      y={y - 14.5}
+                      textAnchor="middle"
+                      fontSize="10"
+                      className="font-mono font-bold select-none"
+                      fill="#FFFFFF"
+                    >
+                      ✓
+                    </text>
+                  </g>
+                )}
               </g>
             );
           })}
@@ -306,6 +379,7 @@ export const GraphView: React.FC<GraphViewProps> = React.memo(({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 });

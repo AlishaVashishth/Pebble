@@ -12,6 +12,7 @@ import { MOCK_CODE_SAMPLES, MOCK_PROBLEM_SAMPLE } from './mockData';
 import { SAMPLE_TRACES } from './trace/fixtures';
 import { Trace } from './trace/schema';
 import { usePlayer } from './trace/usePlayer';
+import { normalizeCode } from './utils/normalizeCode';
 import { PlaygroundLanguage, PlaygroundMode, StageStatus } from './types';
 
 interface PlaygroundViewProps {
@@ -41,6 +42,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [codeTrace, setCodeTrace] = useState<Trace | null>(null);
   const [whyReason, setWhyReason] = useState<string | null>(null);
   const [truncationNote, setTruncationNote] = useState<string | null>(null);
+  const [codeStdout, setCodeStdout] = useState('');
+  const [isAiSimulated, setIsAiSimulated] = useState(false);
 
   const activeTrace =
     mode === 'problem'
@@ -83,8 +86,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const handleVisualize = useCallback(async () => {
     abortRef.current?.abort();
 
-    const activeText = mode === 'problem' ? problemStatement.trim() : code.trim();
-    if (!activeText) {
+    const activeText = mode === 'problem' ? problemStatement.trim() : normalizeCode(code);
+    if (!activeText.trim()) {
       setErrorMessage(
         mode === 'problem'
           ? 'Please enter a problem statement or click "Load sample" before visualizing.'
@@ -197,6 +200,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             return;
           }
           setCodeTrace(adapted.trace);
+          setCodeStdout(execRes.stdout || '');
+          setIsAiSimulated(false);
           setWhyReason(null);
           setTruncationNote(
             adapted.truncated
@@ -229,6 +234,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       }
 
       setCodeTrace(llmRes.trace);
+      setCodeStdout('');
+      setIsAiSimulated(true);
       setWhyReason(llmRes.why ?? null);
       player.restart();
       setIsEditDrawerOpen(false);
@@ -322,6 +329,8 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                     errorDetails={errorDetails}
                     whyReason={whyReason}
                     truncationNote={mode === 'code' ? truncationNote : null}
+                    stdout={mode === 'code' ? codeStdout : ''}
+                    isAiSimulated={mode === 'code' && isAiSimulated}
                     isInputCollapsed={true}
                     onExpandInput={() => setIsEditDrawerOpen(true)}
                     player={player}

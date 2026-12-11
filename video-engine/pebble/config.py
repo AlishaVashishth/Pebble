@@ -43,7 +43,7 @@ REQUIRED_NAME_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 # explanation_language (lower-cased) -> Azure Speech voice name.
 VOICE_MAP: dict[str, str] = {
-    "english": "en-IN-NeerjaNeural",
+    "english": "en-IN-ArjunNeural",
     "hindi": "hi-IN-SwaraNeural",
     "spanish": "es-ES-ElviraNeural",
     "french": "fr-FR-DeniseNeural",
@@ -54,7 +54,7 @@ AZURE_SPEECH_VOICE_KEY = "AZURE_SPEECH_VOICE"
 
 # Bump when the *meaning* of a generated video changes (visuals, pacing,
 # narration), so previously cached videos for the same request are not reused.
-PIPELINE_VERSION = "2"
+PIPELINE_VERSION = "6"
 
 # Layout audit mode for a render: "warn" logs issues, "strict" fails the scene.
 AUDIT_MODE_KEY = "PEBBLE_AUDIT"
@@ -153,7 +153,7 @@ def voice_for_language(language: str | None) -> str:
         f"Known languages: {', '.join(sorted(VOICE_MAP))}. "
         f"Add the language to VOICE_MAP in pebble/config.py, "
         f"or set {AZURE_SPEECH_VOICE_KEY} to a full voice name "
-        f"(for example en-US-JennyNeural) to override the map."
+        f"(for example en-IN-ArjunNeural) to override the map."
     )
 
 

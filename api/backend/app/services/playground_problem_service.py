@@ -75,7 +75,7 @@ ALLOWED_OPS = frozenset(
     }
 )
 
-MAX_STEPS = 25
+MAX_STEPS = 80
 MAX_CACHE_SIZE = 256
 _ALLOWED_PYTHON_IMPORTS = frozenset({"collections", "heapq", "typing"})
 
@@ -125,7 +125,7 @@ Given a programming problem statement and a sample input:
 }
 
 Rules:
-- Maximum 25 steps in trace.steps.
+- Maximum 80 steps in trace.steps.
 - codeLine must be an integer >= 1 (never 0 or null).
 - First step MUST show the initial state (pointers, window, queue, or stack before the first iteration).
 - Produce ONE step per loop iteration; every queue push/pop, stack push/pop, pointer move, and map insert must be its own step.

@@ -43,10 +43,10 @@ export const CallStackView: React.FC<CallStackViewProps> = React.memo(({
     <div data-testid="panel-callStack" className="space-y-3 min-w-0 overflow-hidden">
       {label && (
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-[#44444C]">
+          <span className="text-sm font-semibold uppercase tracking-wider text-[#27272A]">
             {label}
           </span>
-          <span className="font-mono text-[11px] text-[#8A8A90]">
+          <span className="font-mono text-sm text-[#3F3F46]">
             depth {frames.length}
           </span>
         </div>
@@ -76,13 +76,13 @@ export const CallStackView: React.FC<CallStackViewProps> = React.memo(({
                   data-testid={`stack-frame-${depthIdx}`}
                   layout
                   initial={{ opacity: 0, y: -18, scale: 0.97 }}
-                  animate={{ opacity: isTop ? 1 : 0.58, y: 0, scale: 1 }}
+                  animate={{ opacity: isTop ? 1 : 0.85, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -16, scale: 0.95 }}
                   transition={SPRING_TRANSITION}
-                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border font-mono text-xs ${
+                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border font-mono text-base ${
                     isTop
                       ? 'bg-white border-[#6C5CFF] text-[#111113] shadow-sm ring-2 ring-[#6C5CFF]/15'
-                      : 'bg-white/70 border-black/[0.07] text-[#6B6B73]'
+                      : 'bg-white/70 border-black/[0.08] text-[#3F3F46]'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -96,14 +96,14 @@ export const CallStackView: React.FC<CallStackViewProps> = React.memo(({
 
                   <div className="flex items-center gap-2 shrink-0">
                     {typeof frame.line === 'number' && frame.line > 0 && (
-                      <span className="text-[10px] text-[#8A8A90]">L{frame.line}</span>
+                      <span className="text-sm text-[#3F3F46]">L{frame.line}</span>
                     )}
                     {frameReturn !== undefined && frameReturn !== null && (
                       <motion.span
                         initial={{ opacity: 0, scale: 0.85 }}
                         animate={{ opacity: 1, scale: 1 }}
                         transition={EASE_TRANSITION}
-                        className="px-2 py-0.5 rounded-md bg-[#3CC8FF]/18 text-[#0369A1] font-semibold text-[11px]"
+                        className="px-2 py-0.5 rounded-md bg-[#3CC8FF]/18 text-[#0369A1] font-semibold text-sm"
                       >
                         returns {formatValue(frameReturn)}
                       </motion.span>

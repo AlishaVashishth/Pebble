@@ -38,4 +38,5 @@ def ask_question(
         programming_language=payload.programming_language,
         user=current_user,
         background_tasks=background_tasks,
+        conversation_id=payload.conversation_id,
     )
