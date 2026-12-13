@@ -63,4 +63,5 @@ video-engine/workspace/
 media/
 *.mp4
 *.mp3
-*.dbshots/
+*.db
+shots/
