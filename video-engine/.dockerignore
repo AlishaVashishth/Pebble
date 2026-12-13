@@ -1,0 +1,22 @@
+# Keep secrets, scratch folders and rendered media out of the video engine image.
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+workspace/
+media/
+*.mp4
+*.mp3
+*.db
+jobs.db*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+audit/
+samples/*.mp4
+README.md
+*.log
+.DS_Store

@@ -1,0 +1,14 @@
+# Neon mode: run only web + api + video-engine against an external Neon
+# PostgreSQL. The local db / migrate / ingest services are removed — apply
+# migrations with:  docker compose run --rm -e DATABASE_URL=<neon-url> migrate
+#
+#   docker compose -f docker-compose.yml -f compose.neon.yml up -d
+#
+# .env must then contain a Neon DATABASE_URL (see .env.example).
+
+services:
+  db: !reset null
+  migrate: !reset null
+  ingest: !reset null
+  api:
+    depends_on: !reset null
