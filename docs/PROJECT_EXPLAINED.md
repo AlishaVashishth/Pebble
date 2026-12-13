@@ -252,8 +252,9 @@ rendering; everything else is lightweight.
 
 - Video length is dominated by the AI writing stage — a bigger machine
   speeds up rendering, not the AI.
-- Google login works on HTTP for the raw IP, but a domain with HTTPS is
-  recommended before wide sharing (an optional HTTPS profile is included).
+- Google login requires a domain with HTTPS: Google rejects raw-IP and plain
+  http:// origins (only http://localhost works locally). An optional HTTPS
+  profile with automatic free certificates is included.
 - The database lives on the same VM; for very valuable data take regular
   `pg_dump` backups or move to a managed database (supported by changing
   one `.env` value).

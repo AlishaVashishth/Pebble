@@ -68,13 +68,15 @@ cp .env.example .env && nano .env
 Secrets (generate each with `openssl rand -hex 32`): `SECRET_KEY`, `JWT_SECRET`,
 `VIDEO_ENGINE_API_KEY`, `POSTGRES_PASSWORD`. Then:
 
-- `GOOGLE_CLIENT_ID` + `VITE_GOOGLE_CLIENT_ID` (same value; add
-  `http://<STATIC_IP>` as an Authorized JavaScript origin in Google Cloud
-  Console — a raw IP works for GCP the same as localhost does locally)
+- `GOOGLE_CLIENT_ID` + `VITE_GOOGLE_CLIENT_ID` (same value). Google sign-in
+  requires HTTPS: add `https://<your-domain>` as an Authorized JavaScript
+  origin in Google Cloud Console. Google rejects raw-IP origins and plain
+  http:// (only http://localhost is accepted, for local development)
 - `INTENT_PROVIDER` + `GROQ_API_KEY` (recommended) for chat
 - all `AZURE_*` values for real video generation (or leave empty for mock mode)
-- `CORS_ORIGINS` — **must include `http://<STATIC_IP>`**; add `https://<domain>`
-  later. Requests from origins not in this list are rejected (verified).
+- `CORS_ORIGINS` — **must include `https://<your-domain>`** once you have one
+  (the plain IP works for the app itself, but not for Google sign-in). Requests
+  from origins not in this list are rejected (verified).
 - `PEBBLE_RENDER_WORKERS=2` (safe for 2 vCPU; see report)
 
 Sanity check, then start:
@@ -104,8 +106,9 @@ instance size; the LLM "generate" stage (2+ min) dominates and is network-bound.
 
 ## 5. HTTPS and Google login
 
-A raw `http://<STATIC_IP>` origin works for Google sign-in, but HTTPS is still
-strongly recommended. Once you have a domain:
+Google sign-in does **not** work on the plain `http://<STATIC_IP>` origin:
+Google requires a secure context and rejects raw-IP and plain-http origins in
+the console. A domain with HTTPS is required. Once you have a domain:
 
 ```bash
 gcloud compute instances add-tags pebble-vm --tags=https-server --zone=us-central1-a
