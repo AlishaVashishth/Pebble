@@ -633,15 +633,20 @@ run_with_trace(user_code, stdin_text, {repr(str(user_script))})
 """
             tracer_wrapper.write_text(wrapper_code, encoding="utf-8")
 
-            # Add backend to PYTHONPATH for the wrapper import
+            # Add backend to PYTHONPATH for the wrapper import.
+            # SECURITY: pass ONLY PYTHONPATH as extra env. Passing the full
+            # parent environment (dict(os.environ)) as extra_env would defeat
+            # get_sanitized_env() in sandbox.py and leak secrets (DATABASE_URL,
+            # JWT_SECRET, API keys) to user-executed code.
             backend_root = str(Path(__file__).resolve().parents[3])
-            env = dict(os.environ)
-            existing_pythonpath = env.get("PYTHONPATH", "")
-            env["PYTHONPATH"] = (
-                f"{backend_root}{os.pathsep}{existing_pythonpath}"
-                if existing_pythonpath
-                else backend_root
-            )
+            existing_pythonpath = os.environ.get("PYTHONPATH", "")
+            env = {
+                "PYTHONPATH": (
+                    f"{backend_root}{os.pathsep}{existing_pythonpath}"
+                    if existing_pythonpath
+                    else backend_root
+                )
+            }
 
             cmd = [sys.executable, str(tracer_wrapper)]
         else:
