@@ -70,10 +70,15 @@ def get_sanitized_env(extra_env: Optional[dict] = None) -> dict:
 # C++ binaries, but a JVM (java/javac) reserves several GB of *virtual* address
 # space up front (code cache, compressed class space, GC maps) and can never
 # start under 256 MB — it dies with "Could not reserve enough space for code
-# cache". Virtual reservation is not committed memory, so a 1 GB cap is still
-# a hard bound while letting the JVM boot.
+# cache". Debian's OpenJDK 17 reserves ~25% of physical RAM as max heap up
+# front (4 GB on a 16 GB host), so the cap must leave room above that
+# reservation for thread stacks, code cache and GC structures (5 GB works,
+# 4 GB does not).
+# Virtual reservation is not committed memory: real RSS for sandboxed Java
+# stays a few hundred MB, while the 5 GB cap is still a hard bound against
+# runaway allocation.
 _DEFAULT_AS_LIMIT = 256 * 1024 * 1024
-_JVM_AS_LIMIT = 1024 * 1024 * 1024
+_JVM_AS_LIMIT = 5 * 1024 * 1024 * 1024
 _JVM_EXECUTABLES = frozenset({"java", "javac"})
 
 
