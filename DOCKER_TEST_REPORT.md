@@ -93,6 +93,7 @@ a clean-room clone in an empty directory, 16/16 smoke checks passed).
 | `api/backend/app/execution/runner.py` | `execute_python` (trace path) now passes **only** `PYTHONPATH` as extra env instead of `dict(os.environ)` | The old code reintroduced the entire parent env past the sanitizer, so user-executed code could read `DATABASE_URL`, `JWT_SECRET`, `POSTGRES_PASSWORD`, all API keys. Pre-existing security bug, proven by test #28 before the fix |
 | `api/scripts/docker_ingest.py` | new file | Docker-only helper (idempotent/resumable ingest entrypoint); app logic untouched |
 | `video-engine/Dockerfile` | replaced the pre-existing one | It was unpinned (`python:3.11-slim`), ran as root and copied the workspace into the image |
+| `frontend/Dockerfile`, `frontend/nginx.conf` | healthcheck uses `127.0.0.1` and nginx also listens on `[::]:80` | The container healthcheck connected to `::1` while nginx listened IPv4-only, so `web` reported `unhealthy` although the site worked (found during final checks) |
 
 ## 6. Pre-existing issues found (not caused by Docker)
 
