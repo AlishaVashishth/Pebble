@@ -1,0 +1,199 @@
+# Pebble — full stack in one compose project.
+#
+#   cp .env.example .env   # fill in secrets once
+#   docker compose up --build -d
+#
+# Startup order:
+#   preflight -> db (healthy) -> migrate (done) -> ingest (done)
+#             -> video-engine (healthy) + api (healthy) -> web
+# Only `web` publishes a port (80); the browser uses a single origin.
+
+name: pebble
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  pgdata:
+  ve_data:
+  ingest_cache:
+  caddy_data:
+  caddy_config:
+
+services:
+  # ── one-shot: fail fast with a clear message if .env is incomplete ────────
+  preflight:
+    image: python:3.11-slim-bookworm
+    entrypoint: ["bash", "/scripts/check_env.sh"]
+    volumes:
+      - ./scripts:/scripts:ro
+    env_file: .env
+    restart: "no"
+    networks:
+      - internal
+    logging: *logging
+
+  # ── PostgreSQL (pg_trgm lives here) ───────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # creates the separate `pebble_test` database for the pytest suites
+      - ./scripts/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - internal
+    logging: *logging
+
+  # ── one-shot: Alembic schema migration ────────────────────────────────────
+  migrate:
+    build:
+      context: ./api
+    image: pebble-api:latest
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - internal
+    logging: *logging
+
+  # ── one-shot: fill problems/solutions from walkccc/LeetCode (idempotent) ──
+  ingest:
+    build:
+      context: ./api
+    image: pebble-api:latest
+    command: ["python", "scripts/docker_ingest.py"]
+    env_file: .env
+    volumes:
+      - ingest_cache:/app/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    networks:
+      - internal
+    logging: *logging
+
+  # ── video engine (Manim + Azure; jobs.db on the ve_data volume) ───────────
+  video-engine:
+    build:
+      context: ./video-engine
+    image: pebble-video-engine:latest
+    env_file: .env
+    environment:
+      PEBBLE_HOST: 0.0.0.0
+      PEBBLE_PORT: "8001"
+      PEBBLE_WORKSPACE_DIR: /data/workspace
+      PEBBLE_API_KEY: ${VIDEO_ENGINE_API_KEY:-}
+    volumes:
+      - ve_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks:
+      - internal
+    logging: *logging
+
+  # ── FastAPI backend (internal only; reached through nginx /api/) ──────────
+  api:
+    build:
+      context: ./api
+    image: pebble-api:latest
+    env_file: .env
+    environment:
+      APP_ENV: production
+      DEBUG: "false"
+      VIDEO_PROVIDER: http
+      VIDEO_ENGINE_URL: http://video-engine:8001
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health | grep -q '\"db\":true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      ingest:
+        condition: service_completed_successfully
+      video-engine:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - internal
+    logging: *logging
+
+  # ── nginx SPA + /api reverse proxy (the only published port) ──────────────
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    image: pebble-web:latest
+    ports:
+      - "${WEB_PORT:-80}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - internal
+    logging: *logging
+
+  # ── optional HTTPS termination (profile `https`) ──────────────────────────
+  # Enable with:  WEB_PORT=8080 DOMAIN=example.com docker compose --profile https up -d
+  # Caddy obtains a real Let's Encrypt certificate for $DOMAIN and proxies to web.
+  # The certificate issuance itself is NOT TESTED locally (needs a public domain).
+  caddy:
+    image: caddy:2.8-alpine
+    profiles: ["https"]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - internal
+    logging: *logging

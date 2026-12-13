@@ -1,0 +1,15 @@
+# Optional HTTPS termination (compose profile `https`).
+#   WEB_PORT=8080 DOMAIN=example.com docker compose --profile https up -d
+# Caddy issues a real Let's Encrypt certificate for $DOMAIN automatically.
+# Requires: $DOMAIN's DNS A record pointing at the EC2 public IP and ports
+# 80/443 open in the security group.
+
+{$DOMAIN} {
+    reverse_proxy web:80
+    encode gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        -Server
+    }
+}
