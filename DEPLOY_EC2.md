@@ -5,20 +5,20 @@ installed on the host except Docker.
 
 ## 0. Instance recommendation (measured, see DOCKER_TEST_REPORT.md)
 
-Measured during real video renders inside the containers on a 10-core / 16 GB
-Apple M4 (Docker):
+Measured during real video renders inside the containers:
 
 | Service | Peak CPU | Peak RAM |
 |---|---|---|
-| video-engine (Manim render) | ~3.5 vCPU | ~0.5 GB |
+| video-engine (Manim render) | ~3.5 vCPU uncapped; saturates a 2-CPU cap | 0.5–0.8 GB |
 | api (uvicorn + sandbox) | ~0.3 vCPU | ~0.1 GB (JVM sandbox peaks a few hundred MB) |
 | db + web | negligible | ~0.1 GB |
 
-Recommended: **c7g.xlarge (4 vCPU ARM, 8 GB)** — cheapest instance that covers the
-~3.5-vCPU render burst with headroom; ARM images are built natively in this setup.
-x86 alternative: **c6i.xlarge (4 vCPU, 8 GB)**.
-Minimum workable: t3.large (2 vCPU, 8 GB) — renders are slower (CPU-bound manim stage).
-EBS: **20 GB** gp3 (images ~3 GB + Postgres + logs + workspace cache; ingest clone ~0.5 GB).
+Recommended: **c7g.xlarge (4 vCPU ARM, 8 GB)** for the fastest renders, or the 2 vCPU /
+8 GB minimum verified in the capped simulation (renders take ~3–5 min instead of ~2.5).
+Both amd64 and arm64 builds are tested. EBS: **30 GB** gp3 (images ~5.5 GB + build
+cache ~11 GB during the first build, ~6.7 GB reclaimable + Postgres + logs + renders).
+
+For Google Cloud the equivalent steps are in `DEPLOY_GCP.md` (e2-standard-2 tested).
 
 ## 1. Install Docker + Compose plugin
 

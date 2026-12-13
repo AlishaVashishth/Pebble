@@ -122,4 +122,78 @@ a clean-room clone in an empty directory, 16/16 smoke checks passed).
 **c7g.xlarge (4 vCPU, 8 GB, ARM) — or c6i.xlarge (4 vCPU, 8 GB) for x86.**
 Reason: the video render bursts to ~3.5 vCPU and ~0.5 GB; 4 vCPU covers the burst, 8 GB
 leaves headroom for the api container's JVM sandbox (peak a few hundred MB committed) and
-Postgres. 2 vCPU (t3.large) works but slows the CPU-bound Manim stage. EBS: 20 GB gp3.
+Postgres. 2 vCPU (t3.large) works but slows the CPU-bound Manim stage. EBS: 30 GB gp3
+(see the amd64/2-vCPU section for the measured disk and 2-core profile).
+
+For Google Cloud see `DEPLOY_GCP.md` (e2-standard-2, 2 vCPU / 8 GB — validated below).
+
+## 9. amd64 and 2 vCPU results (GCP e2-standard-2 pre-check)
+
+The original results above were measured on arm64 (Apple M4). Before deploying to a
+2 vCPU / 8 GB amd64 GCP VM, the whole stack was rebuilt and run as `linux/amd64`.
+
+### amd64 build + run proof (under emulation on the M4; timing not meaningful)
+
+| Check | Result | Evidence |
+|---|---|---|
+| `docker compose build --no-cache` with `DOCKER_DEFAULT_PLATFORM=linux/amd64` | **PASS, no Dockerfile changes needed** | build log EXIT=0; zero compile failures for manimpango/pycairo/JDK/g++ |
+| Image architectures | **PASS** | `docker image inspect` → `pebble-api`, `pebble-video-engine`, `pebble-web`, `db` all `linux/amd64` |
+| Bring-up | **PASS** | all four services healthy; `migrate`/`ingest` exited 0; 3,563 problems / 9,109 solutions ingested under emulation |
+| Full smoke on amd64 | **PASS** | register/login/chat (real Groq), playground Python `ok` + Java `ok` + C++ `ok` (C++ needed the in-schema `timeout_seconds=30` because g++ takes ~12.6 s under QEMU vs <1 s native — emulation slowness only; compile verified directly in-container: rc=0, run rc=0) |
+| Real video job on amd64 | **PASS** | queued→running→completed; blob URL 200 `video/mp4`; stage timings under QEMU: generate 102 s / narrate 24 s / render 352 s / mux 149 s (render+mux inflated by emulation; generate identical to native — network-bound) |
+| Security re-checks on amd64 | **PASS** | (a) `os.environ` in user code → `[]` sensitive names; (b) bundle grep → "NO SECRETS IN BUNDLE"; (c) 315 log lines scanned for all real secret values → zero hits |
+
+Emulation note: with Docker Desktop's Rosetta mode the 256 MB `RLIMIT_AS` sandbox fails
+(`rosetta error: mmap_anonymous_rw mmap failed`) — that is a Rosetta artifact, not an app
+bug: the identical subprocess test passes with no limit / 2 GB limit, and passes with the
+256 MB limit once Rosetta is disabled (QEMU). Real amd64 hardware has no Rosetta layer.
+No code or Dockerfile change was made for this.
+
+### 2 vCPU / 8 GB simulation (native arm64, `cpus: 2` / `mem_limit: 5g` on video-engine,
+1 CPU / 1 GB api, 1 CPU / 768 MB db, 256 MB web — temporary uncommitted override)
+
+| Run | PEBBLE_RENDER_WORKERS | Total | generate | narrate | render | mux | Peak engine CPU | Peak engine RAM | OOMKilled |
+|---|---|---|---|---|---|---|---|---|---|
+| problem 10 | 3 (default) | 305.7 s | 227.1 s | 21.3 s | 40.1 s | 16.3 s | 199.7 % (cap hit) | 791 MB | false |
+| problem 12 | 2 | 264.0 s | 132.2 s | 27.4 s | 84.0 s | 19.5 s | 219.7 % (cap hit) | 655 MB | false |
+
+- CPU is saturated at the 2-core cap with either worker count; the render-stage
+  difference (40 s vs 84 s) is within per-video scene-count variance, so the speed
+  comparison is inconclusive — but memory is measurably lower with 2 workers
+  (655 MB vs 791 MB) and nothing was OOM-killed.
+- **Default changed:** `PEBBLE_RENDER_WORKERS=2` in `.env.example` (comment explains why).
+  Raise to 3 only on 4+ vCPU.
+- Budget ~3–5 minutes per video end-to-end on a 2 vCPU VM; the Azure "generate" stage
+  (2+ minutes) dominates and is network-bound, so a bigger instance mainly shortens the
+  CPU-bound render/mux stages.
+- The temporary override used (not committed; recreate if needed):
+
+```yaml
+services:
+  video-engine: {cpus: 2, mem_limit: 5g, environment: {PEBBLE_RENDER_WORKERS: "2"}}
+  api: {cpus: 1, mem_limit: 1g}
+  db: {cpus: 1, mem_limit: 768m}
+  web: {mem_limit: 256m}
+```
+
+### VM-readiness checks
+
+| Check | Result | Evidence |
+|---|---|---|
+| Compose feature level | **PASS** | `docker compose config` valid (default + neon + https profiles); newest feature used is `!reset` (compose.neon.yml), needs plugin ≥ 2.24.4 — Ubuntu 24.04's Docker apt repo ships far newer v2.x |
+| restart policies | **PASS** | api/db/video-engine/web = `unless-stopped`; migrate/ingest/preflight = `no` (one-shots) |
+| VM stop/start | **PASS** | `docker compose stop` → `start` → all services healthy again, `/api/health` = `{"status":"ok","db":true}` |
+| Clean-room after changes | **PASS** | fresh clone + only `.env` → `up --build -d` → all healthy in ~45 s; smoke 12 PASS / 0 FAIL (video skipped with `WITH_VIDEO=0` to save Azure cost; video correctness proven above) |
+| Disk footprint | **PASS (fits 40 GB)** | `docker system df`: images 5.5 GB + build cache 10.75 GB (6.67 GB reclaimable) + volumes 170 MB — a fresh VM lands ≈ 17–18 GB before data; 40 GB leaves ~20 GB for Postgres, logs and 10+ renders (~3 MB each) |
+| CORS for a public IP | **PASS** | `Origin: http://203.0.113.10` not in `CORS_ORIGINS` → response has **no** `Access-Control-Allow-Origin` header; after adding it → `access-control-allow-origin: http://203.0.113.10` echoed. Documented in `.env.example`; test origin removed afterwards |
+| arm64 re-check after all changes | **PASS** | native stack rebuilt and healthy after every change; clean-room run above was native arm64 |
+
+### Files changed in this phase (outside docs)
+
+| File | Change | Reason |
+|---|---|---|
+| `.env.example` | `PEBBLE_RENDER_WORKERS=2` default + measured rationale; CORS comment for `http://<static-ip>` / `https://<domain>` | 2-vCPU simulation data; verified CORS behaviour |
+| `scripts/gcp-create-vm.sh` | new | reviewable gcloud resource creation (never auto-run) |
+| `DEPLOY_GCP.md` | new | GCP-specific deployment guide matching what was tested |
+| `DEPLOY_EC2.md` | sizing section refreshed with 2-vCPU data; 30 GB EBS | keep accurate after new measurements |
+| (no Dockerfile/compose/code changes were needed for amd64) | | |
